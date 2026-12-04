@@ -1,0 +1,183 @@
+# 企业级 Agent 应用平台
+
+基于 **FastAPI + LangGraph + OpenAI 兼容模型** 的企业级 Agent 平台：多租户隔离、RBAC 权限、工具调用、知识库 RAG、审计日志、可观测指标，外加一个开箱即用的 Web 控制台。
+
+后端不绑定任何模型厂商——任何兼容 `/chat/completions` 的网关（DeepSeek、通义、vLLM、One-API、OpenAI）都能直接接入；未配置 Key 时自动降级为离线 Mock 模型，整条链路仍可联调。
+
+![对话界面](docs/screenshots/ui-chat.png)
+
+## 功能特性
+
+| 能力 | 说明 |
+| --- | --- |
+| 多租户 | 注册即创建独立企业空间，会话、文档、成员、审计全部按 `tenant_id` 隔离 |
+| 认证与权限 | JWT（HS256）+ scrypt 口令散列；角色 `owner > admin > member`，管理接口做越权校验 |
+| 智能对话 | LangGraph `agent ↔ tools` 循环，SSE 流式输出，多轮上下文，前端实时展示工具调用过程 |
+| 工具调用 | 知识库检索、计算器、当前时间、受限 HTTP 请求（仅 HTTPS + 域名白名单 + 私网地址拦截） |
+| 知识库 RAG | 上传 txt/md/csv/json/html，自动切分、向量化、余弦检索；未配置嵌入服务时用本地哈希向量兜底 |
+| 审计日志 | 登录、注册、成员变更、文档上传/删除、密码重置等关键操作留痕（含 IP 与操作人） |
+| 可观测性 | 单行 JSON 日志、请求 ID 贯穿全链路、`/healthz` `/readyz` `/metrics` 探针与指标 |
+| 安全基线 | 用户级限流、CORS 白名单、安全响应头、统一错误响应（不泄露堆栈）、生产配置强校验 |
+| Web 控制台 | 登录、会话、流式对话、知识库上传/检索、成员管理、审计查看，纯静态零构建 |
+| 离线可用 | 未配置 `LLM_API_KEY` 时使用 Mock 模型，接口与前端体验均可完整跑通 |
+
+## 快速开始
+
+```bash
+cd Agent
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+# source .venv/bin/activate
+
+pip install -e ".[dev]"          # 国内网络可加 -i https://pypi.tuna.tsinghua.edu.cn/simple
+cp .env.example .env             # Windows: copy .env.example .env
+# 按需填入 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
+uvicorn app.main:app --reload --port 8088
+```
+
+启动后：
+
+- 控制台：<http://127.0.0.1:8088/console/>
+- 交互式 API 文档：<http://127.0.0.1:8088/docs>
+- 健康检查：<http://127.0.0.1:8088/healthz>
+
+首次启动自动建表，并按 `.env` 创建默认企业空间与管理员：`admin@example.com / Admin@123456`（对应 `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`，**上线前务必修改**）。
+
+> Windows 提示：中文日志在旧版控制台可能显示为乱码，启动前设置 `set PYTHONUTF8=1`（或 `$env:PYTHONUTF8='1'`）即可。时区数据已通过 `tzdata` 依赖内置，无需额外配置。
+
+### 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `APP_NAME` | `企业级 Agent 平台` | 服务名 |
+| `ENVIRONMENT` | `dev` | `dev` / `test` / `prod`；`prod` 会强制校验密钥与 CORS |
+| `SECRET_KEY` | 开发占位值 | JWT 签名密钥，生产必须换成随机值 |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/agent.db` | 异步连接串，可换 PostgreSQL |
+| `LLM_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容网关地址 |
+| `LLM_API_KEY` | 空 | 为空时使用 Mock 模型 |
+| `LLM_MODEL` | `deepseek-chat` | 模型名 |
+| `LLM_TEMPERATURE` / `LLM_TIMEOUT_SECONDS` | `0.2` / `120` | 采样温度与超时 |
+| `EMBEDDING_BASE_URL` | 空 | 为空时使用本地哈希向量（非语义检索，生产建议配置） |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | 嵌入模型名 |
+| `ALLOW_REGISTRATION` | `true` | 是否允许自助注册新企业 |
+| `MAX_HISTORY_MESSAGES` | `30` | 带回模型的历史消息条数 |
+| `AGENT_MAX_STEPS` | `8` | 工具循环最大步数 |
+| `HTTP_TOOL_ALLOWED_HOSTS` | `[]` | `http_get` 允许的域名，JSON 数组；留空即禁用该工具 |
+| `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `800` / `120` | 切分粒度 |
+| `RAG_TOP_K` / `RAG_MAX_UPLOAD_MB` | `4` / `5` | 检索条数与上传大小上限 |
+| `RATE_LIMIT_PER_MINUTE` | `60` | 单用户每分钟对话次数 |
+
+## API 一览
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/auth/register` | 注册企业 + 所有者账号 |
+| POST | `/api/v1/auth/login` | 登录获取 JWT |
+| GET | `/api/v1/auth/me` | 当前用户信息 |
+| POST | `/api/v1/auth/password` | 修改密码 |
+| GET/POST | `/api/v1/sessions` | 会话列表 / 新建会话 |
+| GET | `/api/v1/sessions/{id}/messages` | 会话消息列表 |
+| PATCH/DELETE | `/api/v1/sessions/{id}` | 重命名 / 删除会话 |
+| POST | `/api/v1/chat` | 流式对话（SSE：`meta` `token` `tool_start` `tool_end` `done` `error`） |
+| POST/GET | `/api/v1/documents` | 上传入库 / 文档列表 |
+| DELETE | `/api/v1/documents/{id}` | 删除文档及其切片 |
+| POST | `/api/v1/documents/search` | 知识库检索 |
+| GET/POST | `/api/v1/admin/users` | 成员列表 / 创建成员 |
+| PATCH | `/api/v1/admin/users/{id}` | 修改角色、姓名、启停 |
+| POST | `/api/v1/admin/users/{id}/password` | 重置成员密码 |
+| GET | `/api/v1/admin/audit` | 审计日志（分页） |
+| GET | `/api/v1/admin/stats` | 用量概览 |
+| GET | `/healthz` `/readyz` `/metrics` | 探针与 Prometheus 指标 |
+
+### 对话调用示例
+
+```bash
+TOKEN=$(curl -s http://127.0.0.1:8088/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@example.com","password":"Admin@123456"}' | jq -r .access_token)
+
+curl -N http://127.0.0.1:8088/api/v1/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"帮我查一下知识库里关于差旅报销的规定"}'
+```
+
+SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（增量文本）→ 可选 `tool_start` / `tool_end` → `done`（完整内容、用量、调用过的工具）；异常时返回 `error` 并保留已生成内容。
+
+## 验证
+
+```bash
+pytest                                    # 18 项端到端接口测试（离线 Mock 模型）
+ruff check app tests scripts              # 静态检查
+python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
+```
+
+`scripts/ui_check.py` 用 Playwright（本机 Edge，无需下载浏览器）走一遍「登录 → 对话 → 上传 → 检索 → 管理台」，并输出截图，适合发版前自检。
+
+## 架构
+
+```text
+浏览器 / 客户端 ──HTTP/SSE──▶ FastAPI（请求 ID · 限流 · CORS · 安全头 · 统一错误）
+                                 │
+                                 ├─ API 层   auth / sessions / chat / documents / admin / health
+                                 ├─ 服务层   LangGraph Agent（工具循环）、RAG 入库与检索、审计
+                                 ├─ 核心层   security、timeutil、embeddings、chunking、tools
+                                 └─ 数据层   SQLAlchemy Async + SQLite（可换 PostgreSQL）
+```
+
+目录结构：
+
+```text
+Agent/
+├── app/
+│   ├── api/              # 路由与依赖（认证、会话、对话、知识库、管理、健康）
+│   ├── core/
+│   │   ├── agent/        # LangGraph 图、模型工厂、工具、提示词
+│   │   ├── rag/          # 切分、嵌入、向量检索、入库
+│   │   ├── security.py   # JWT 与口令散列
+│   │   └── timeutil.py   # 时区解析与兜底
+│   ├── db/               # ORM 模型、异步会话、初始化
+│   ├── schemas/          # Pydantic 出入参
+│   ├── services/         # 审计、限流
+│   ├── static/           # Web 控制台（单文件，零构建）
+│   ├── config.py         # 配置与生产校验
+│   ├── logging_setup.py
+│   └── main.py           # 应用装配
+├── scripts/              # 冒烟与 UI 自检脚本
+├── tests/                # pytest 端到端用例
+├── docs/screenshots/     # 控制台截图
+├── Dockerfile
+├── docker-compose.yml
+└── pyproject.toml
+```
+
+更细的分层、时序与数据模型见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+## 生产部署
+
+```bash
+docker compose up -d --build        # 读取 .env，SQLite 数据落在具名卷
+```
+
+要点：
+
+- 数据库换 PostgreSQL（`DATABASE_URL=postgresql+asyncpg://...`）并配置连接池；当前用 `create_all` 建表，演进阶段建议引入 Alembic 迁移
+- 由网关/Ingress 终止 TLS；`SECRET_KEY` 使用 32 字节以上随机值，`ENVIRONMENT=prod` 会拒绝默认密钥与 `CORS_ORIGINS=*`
+- 多副本部署时把进程内限流替换为 Redis 实现；会话与消息已全部落库，服务本身无状态
+- 生产环境配置 `EMBEDDING_BASE_URL` 使用真实向量模型；本地哈希向量只适合开发与测试
+- 配置 `HTTP_TOOL_ALLOWED_HOSTS` 白名单，禁止模型访问内网
+- 采集 `/metrics` 接入 Prometheus；日志为单行 JSON，可直接进 ELK/Loki
+
+## 已知限制与路线图
+
+- 没有 Alembic 迁移：模型变更需手工迁移或重建库（开发期 `data/agent.db` 可直接删除重建）
+- 限流与部分指标是进程内实现，多副本需外部化
+- 控制台按纯文本渲染回答，未接入 Markdown 渲染；无刷新令牌与 SSO
+- 文档重复上传会生成重复向量，后续可按内容哈希去重
+- Dockerfile / compose 已提供，但本机无 Docker 环境，未做镜像构建验证
+
+## 许可
+
+内部示例项目，按需取用。

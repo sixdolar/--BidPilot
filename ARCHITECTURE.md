@@ -1,0 +1,138 @@
+# 架构设计
+
+## 1. 设计目标
+
+1. **企业可用**：多租户隔离、RBAC、审计、限流、可观测性一次做齐，而不是 Demo 级接口。
+2. **协议开放**：模型层只依赖 OpenAI 兼容协议（`/chat/completions`、`/embeddings`），可对接 DeepSeek、通义、vLLM、Ollama 等。
+3. **零外部中间件即可跑**：默认 SQLite + 进程内限流，`uvicorn` 一条命令启动；生产再替换 PostgreSQL / Redis。
+4. **离线可验证**：未配置 API Key 时降级为 Mock 模型与本地哈希向量，测试与演示不依赖外网。
+
+## 2. 分层
+
+```text
+┌──────────────────────────────────────────────────────────┐
+│ 接入层  FastAPI 中间件：请求 ID、耗时、CORS、安全响应头、错误封装 │
+├──────────────────────────────────────────────────────────┤
+│ 静态层  /console 单文件 Web 控制台（登录/对话/知识库/管理台）   │
+├──────────────────────────────────────────────────────────┤
+│ API 层  auth / sessions / chat / documents / admin / health │
+│         依赖注入：DB 会话、当前用户、角色校验、限流            │
+├──────────────────────────────────────────────────────────┤
+│ 领域层  LangGraph Agent、RAG 入库与检索、审计、口令与 JWT      │
+├──────────────────────────────────────────────────────────┤
+│ 数据层  SQLAlchemy Async ORM（SQLite / PostgreSQL）          │
+└──────────────────────────────────────────────────────────┘
+```
+
+目录职责见 `README.md`，此处只记录**跨模块约定**：
+
+- 所有业务表都带 `tenant_id`；查询必须先按 `tenant_id` 过滤，再按 `user_id` 收敛个人资源。
+- 审计写入 `record_audit()` 只 `flush` 不 `commit`，与业务写操作共享同一事务，避免"操作成功但审计丢失"。
+- 口令只存 `scrypt` 散列；JWT 只放 `sub / tid / role`，角色变更后旧 token 仍在有效期内（见"已知取舍"）。
+
+## 3. 关键流程
+
+### 3.1 登录
+
+```text
+POST /api/v1/auth/login
+  → 按 email 查 User（全局唯一）
+  → scrypt 校验口令（失败也写一条 denied 审计）
+  → 签发 HS256 JWT（sub=user_id, tid=tenant_id, role, iss=enterprise-agent）
+  → 返回 token + 用户信息
+```
+
+后续请求由 `get_current_user` 统一完成：解码 token → 联表校验用户与企业状态 → 注入 `CurrentUser`。角色判断用 `require_role("admin", "owner")`，越权修改管理员/所有者还有额外的层级校验。
+
+### 3.2 流式对话（核心链路）
+
+```text
+POST /api/v1/chat {message, session_id?}
+  → 限流（按 user_id 滑动窗口）
+  → 取会话（不存在则创建）并落库用户消息（先 commit，保证可追溯）
+  → 读取最近 N 条历史 → 构造 LangGraph 图（模型 + 工具 + 系统提示）
+  → EventSourceResponse 持续推送：
+       meta       会话/消息 ID、是否新建、模型名
+       token      模型增量文本
+       tool_start 工具名 + 入参预览
+       tool_end   工具名 + 结果预览
+       done       完整回答、token 用量、调用过的工具
+       error      失败原因（同时写入助手消息 meta.failed）
+  → 流结束后用**独立 DB 会话**异步落库助手消息（不阻塞响应）
+```
+
+要点：
+
+- `graph.astream_events(version="v2")` 同时拿到模型 token 与工具生命周期事件；`on_chat_model_stream` 与 `on_chat_model_end` 用 `run_id` 去重，兼容流式/非流式模型。
+- 助手消息由 `asyncio.create_task` 落库，任务引用保存在 `app.state.background_tasks`，防止被 GC；落库失败只记日志，不影响已经返回的流。
+- `recursion_limit = agent_max_steps * 2 + 1`，限制"模型↔工具"往返次数，防止工具死循环。
+- 系统提示与 `current_time` 工具都需要时区：统一走 `app/core/timeutil.py` 的 `resolve_timezone_or_fallback()`，缺少 IANA 时区数据时退回固定 UTC+8 并在标签里注明，Windows 上依赖 `tzdata` 包（已列入依赖）。
+
+### 3.3 知识库
+
+```text
+上传：字节数校验 → UTF-8 解码 → 按段落聚合切分（可重叠）→ 向量化
+      → documents + chunks 落库 → 原始文件存 data/uploads/<tenant_id>/
+检索：query 向量化 → 取该租户全部 chunk → 余弦相似度排序 → top_k
+```
+
+未配置 `EMBEDDING_BASE_URL` 时使用**字符二元组哈希 + L2 归一化**（512 维）。它只保证"同措辞可召回"，不具备语义泛化能力，因此仅用于开发/测试；生产必须配置真实嵌入模型。
+
+## 4. 数据模型
+
+| 表 | 关键字段 | 关系 |
+| --- | --- | --- |
+| `tenants` | name, slug, is_active | 1:N users |
+| `users` | tenant_id, email(唯一), role, is_active, last_login_at | N:1 tenant |
+| `chat_sessions` | tenant_id, user_id, title, updated_at | 1:N messages |
+| `messages` | session_id, role, content, meta(JSON) | N:1 session |
+| `documents` | tenant_id, uploaded_by, title, chunk_count, status | 1:N chunks |
+| `chunks` | document_id, tenant_id, ordinal, content, embedding(JSON) | N:1 document |
+| `audit_logs` | tenant_id, user_id, action, resource_*, status, ip, detail | 无外键（保留历史） |
+
+主键统一为 32 位 hex UUID 字符串，避免自增 ID 泄露规模。时间统一 UTC 存储，出参序列化为 `...Z`。
+
+SQLite 连接建立时执行 `PRAGMA foreign_keys=ON / journal_mode=WAL / busy_timeout=5000`，兼顾参照完整性与并发读。
+
+## 5. 安全控制
+
+| 风险 | 措施 |
+| --- | --- |
+| 口令泄露 | scrypt(N=16384, r=8, p=1) + 随机盐，常数时间比较 |
+| 越权访问 | 所有查询强制 `tenant_id`；个人资源再校验 `user_id`；不一致统一返回 404 |
+| 角色提升 | `member < admin < owner`；只有 owner 能创建/修改 admin；owner 不可被他人停用或改密 |
+| 暴力登录 | 失败登录写审计；生产建议在网关再加 IP 维度限流 |
+| 刷接口 | 进程内滑动窗口限流（默认 60 次/分钟/用户），返回 429 + `Retry-After` |
+| SSRF | `http_get` 仅允许 HTTPS、域名白名单，解析后拦截私网/环回地址，限制响应大小 |
+| XSS / 点击劫持 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy` |
+| 信息泄露 | 统一错误响应只返回 code/message/request_id，堆栈仅进日志 |
+| 配置错误 | `ENVIRONMENT=prod` 时拒绝默认 `SECRET_KEY` 与 `CORS_ORIGINS=*` |
+
+## 6. 可观测性
+
+- 日志：单行 JSON，含 `timestamp / level / logger / message / request_id / user_id / extra_fields`，可直接采集到 Loki/ELK。
+- 请求：响应头返回 `X-Request-ID`、`X-Process-Time-Ms`；同一请求内日志共享 `request_id`。
+- 指标：`/metrics` 暴露 Prometheus 文本格式（请求数、5xx 数、对话数、token 总量、运行时长）。
+- 探针：`/healthz` 存活、`/readyz` 探测数据库连通性。
+
+## 7. 扩展点
+
+| 需求 | 做法 |
+| --- | --- |
+| 新增工具 | 在 `app/core/agent/tools.py` 用 `@tool` 定义并入 `build_tools()`，系统提示会自动带上工具名 |
+| 换模型供应商 | 改 `LLM_BASE_URL / LLM_MODEL`；任何 OpenAI 兼容网关均可 |
+| 换向量模型 | 配置 `EMBEDDING_BASE_URL / EMBEDDING_MODEL`；接口需兼容 `POST /embeddings` |
+| 换数据库 | 安装 `asyncpg` 并设置 `DATABASE_URL=postgresql+asyncpg://...`，ORM 无需改动 |
+| 多副本限流 | 用 Redis 实现 `RateLimiter.hit()` 的同一接口，替换 `app.state.rate_limiter` |
+| 接入企业 SSO | 在 `auth` 路由增加 OIDC 回调，签发本系统 JWT；`get_current_user` 不变 |
+| 前端扩展 | 已内置 `app/static/index.html` 并挂载到 `/console`（纯静态、零构建、无 CDN）；需要 Vue/React 时替换该目录即可，后端只依赖 `/api/v1` 与 SSE |
+| 文档格式扩展 | PDF/DOCX 在 `app/core/rag/ingest.py` 前增加解析步骤，并把上传路由改为后台任务 |
+
+## 8. 已知取舍与路线图
+
+- **JWT 无状态**：停用用户后，已签发 token 在过期前仍可用；`get_current_user` 每次查库可缓解（已实现），但角色变更同样实时生效——这是有意的"每次请求校验"设计，代价是一次额外查询。
+- **限流在进程内**：多副本时各自计数，仅作兜底；正式环境应换 Redis。
+- **向量检索为内存暴力扫描**：租户内 chunk 全量载入计算余弦，万级以内可接受；更大规模应接 pgvector / Milvus，并改为 ANN 索引。
+- **同步文本解析**：目前仅支持 UTF-8 文本；PDF/DOCX 需引入解析器并改为任务队列异步处理。
+- **SSE 断线重连**：未实现 `Last-Event-ID` 续传，刷新后从消息表恢复历史。
+- **控制台为单文件纯文本渲染**：回答按纯文本展示（未接 Markdown），会话列表分页/搜索、刷新令牌与 SSO 尚未实现；作为"开箱即用"的运维与联调界面，生产可替换为独立前端。

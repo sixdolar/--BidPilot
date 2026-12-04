@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>企业级 Agent 控制台</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --panel: #ffffff;
+    --border: #e4e7ef;
+    --text: #1f2430;
+    --muted: #7a8194;
+    --brand: #3457d5;
+    --brand-soft: #eef2ff;
+    --ok: #12805c;
+    --warn: #b4690e;
+    --err: #c0392b;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    font-size: 14px;
+  }
+  button { font: inherit; cursor: pointer; }
+  input, textarea, select { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  /* ---------- 登录 ---------- */
+  #login {
+    min-height: 100%;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(1200px 600px at 20% -10%, #dfe7ff 0%, transparent 60%),
+                radial-gradient(900px 500px at 110% 110%, #e6f4ff 0%, transparent 55%), var(--bg);
+    padding: 24px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 32px;
+  }
+  .login-card h1 { font-size: 20px; margin: 0 0 6px; }
+  .login-card p.sub { margin: 0 0 22px; color: var(--muted); }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+  .field input {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+    border-radius: 10px; background: #fbfcfe; outline: none;
+  }
+  .field input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+  .btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 9px 14px; border-radius: 10px; transition: .15s;
+  }
+  .btn:hover { border-color: #cfd6e4; background: #f8faff; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.primary:hover { background: #2b49bb; }
+  .btn.danger { color: var(--err); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.block { width: 100%; padding: 11px; }
+  .error-text { color: var(--err); min-height: 18px; margin-top: 10px; font-size: 13px; }
+  .hint { margin-top: 16px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+  /* ---------- 主框架 ---------- */
+  #app { height: 100%; display: flex; flex-direction: column; }
+  header.topbar {
+    height: 56px; display: flex; align-items: center; gap: 16px;
+    padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .logo {
+    width: 28px; height: 28px; border-radius: 9px;
+    background: linear-gradient(135deg, #3457d5, #7aa2ff);
+    display: grid; place-items: center; color: #fff; font-size: 14px;
+  }
+  .topbar .spacer { flex: 1; }
+  .who { color: var(--muted); font-size: 13px; }
+  .pill { padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: 12px; }
+
+  .layout { flex: 1; min-height: 0; display: flex; }
+  aside.sidebar {
+    width: 280px; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .sidebar-head { padding: 12px; border-bottom: 1px solid var(--border); }
+  .session-list { flex: 1; overflow: auto; padding: 8px; }
+  .session-item {
+    padding: 10px 12px; border-radius: 10px; cursor: pointer; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .session-item:hover { background: #f5f7fc; }
+  .session-item.active { background: var(--brand-soft); color: var(--brand); }
+  .session-item .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .session-item .del { opacity: 0; color: var(--muted); background: none; border: 0; }
+  .session-item:hover .del { opacity: 1; }
+
+  main.content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tabs { display: flex; gap: 6px; padding: 10px 16px 0; }
+  .tab {
+    padding: 8px 14px; border: 0; background: none; color: var(--muted);
+    border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0;
+  }
+  .tab.active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+  .panels { flex: 1; min-height: 0; padding: 16px; overflow: auto; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+  /* ---------- 对话 ---------- */
+  .chat-panel { height: 100%; display: flex; flex-direction: column; gap: 12px; }
+  .chat-log {
+    flex: 1; overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .msg { display: flex; gap: 10px; max-width: 860px; }
+  .msg .avatar {
+    width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center;
+    font-size: 12px; background: #eef1f8; color: #4a5163;
+  }
+  .msg.user { flex-direction: row-reverse; align-self: flex-end; }
+  .msg.user .avatar { background: var(--brand); color: #fff; }
+  .msg .bubble {
+    padding: 10px 14px; border-radius: 12px; background: #f4f6fb; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-word; max-width: 100%;
+  }
+  .msg.user .bubble { background: var(--brand); color: #fff; }
+  .msg .bubble .tool-line { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .empty { margin: auto; color: var(--muted); text-align: center; line-height: 2; }
+  .composer { display: flex; gap: 10px; align-items: flex-end; padding: 12px; }
+  .composer textarea {
+    flex: 1; resize: none; min-height: 46px; max-height: 160px; padding: 12px 14px;
+    border: 1px solid var(--border); border-radius: 12px; background: #fbfcfe; outline: none;
+  }
+  .composer textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+
+  /* ---------- 知识库 / 管理 ---------- */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .card-head { padding: 14px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  .card-body { padding: 16px; }
+  .card-body.tight { padding: 8px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .row.wrap { flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .doc-item, .user-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; }
+  .doc-item:hover, .user-item:hover { background: #f7f9fd; }
+  .doc-item .name, .user-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .hit { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
+  .hit .score { color: var(--brand); font-size: 12px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat { padding: 16px; }
+  .stat .num { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+  .stat .label { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  th { color: var(--muted); font-weight: 500; }
+  .tag { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef1f8; }
+  .tag.ok { background: #e6f5ef; color: var(--ok); }
+  .tag.off { background: #fdecea; color: var(--err); }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; background: #1f2430; color: #fff;
+    padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(8px);
+    transition: .2s; pointer-events: none; max-width: 420px;
+  }
+  .toast.show { opacity: 1; transform: none; }
+  @media (max-width: 900px) {
+    aside.sidebar { display: none; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ 登录 ============ -->
+<div id="login">
+  <form class="login-card" id="login-form" autocomplete="on">
+    <h1>企业级 Agent 控制台</h1>
+    <p class="sub">多租户 · 知识库 · 工具调用 · 全链路审计</p>
+    <div class="field">
+      <label for="email">邮箱</label>
+      <input id="email" type="email" required placeholder="admin@example.com" />
+    </div>
+    <div class="field">
+      <label for="password">密码</label>
+      <input id="password" type="password" required placeholder="Admin@123456" />
+    </div>
+    <button class="btn primary block" type="submit" id="login-btn">登录</button>
+    <div class="error-text" id="login-error"></div>
+    <div class="hint">
+      首次启动会自动创建管理员：<code>admin@example.com / Admin@123456</code>（可用
+      BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD 修改）。<br />
+      未配置 LLM_API_KEY 时由内置离线 Mock 模型应答，链路仍可完整体验。
+    </div>
+  </form>
+</div>
+
+<!-- ============ 主界面 ============ -->
+<div id="app" class="hidden">
+  <header class="topbar">
+    <div class="brand"><span class="logo">A</span><span>企业级 Agent</span></div>
+    <span class="pill" id="tenant-pill">—</span>
+    <div class="spacer"></div>
+    <span class="who" id="who">—</span>
+    <button class="btn" id="logout">退出</button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <button class="btn primary block" id="new-session">＋ 新建会话</button>
+      </div>
+      <div class="session-list" id="session-list"></div>
+    </aside>
+
+    <main class="content">
+      <div class="tabs">
+        <button class="tab active" data-tab="chat">对话</button>
+        <button class="tab" data-tab="docs">知识库</button>
+        <button class="tab" data-tab="admin">管理台</button>
+      </div>
+
+      <div class="panels">
+        <!-- 对话 -->
+        <section id="tab-chat" class="chat-panel">
+          <div class="card chat-log" id="chat-log">
+            <div class="empty">选择左侧会话，或直接发送一条消息开始对话。<br />Agent 会自动检索知识库、调用工具并流式回答。</div>
+          </div>
+          <div class="card composer">
+            <textarea id="message" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
+            <button class="btn primary" id="send">发送</button>
+          </div>
+        </section>
+
+        <!-- 知识库 -->
+        <section id="tab-docs" class="hidden">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">文档管理</div>
+              <div class="card-body">
+                <div class="row wrap">
+                  <input type="file" id="doc-file" accept=".txt,.md,.csv,.json,.html,.htm" />
+                  <button class="btn primary" id="upload-btn">上传并入库</button>
+                </div>
+                <p class="muted small">支持 txt / md / csv / json / html，按 RAG_CHUNK_SIZE 切分并生成向量。</p>
+                <div id="doc-list" class="card-body tight"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head">检索测试</div>
+              <div class="card-body">
+                <div class="row">
+                  <input class="grow" id="search-input" placeholder="输入问题，例如：住宿标准是多少" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fbfcfe" />
+                  <button class="btn" id="search-btn">检索</button>
+                </div>
+                <div id="search-hits" style="margin-top:12px"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 管理台 -->
+        <section id="tab-admin" class="hidden">
+          <div class="stat-grid" id="stat-grid"></div>
+          <div class="grid-2" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head">
+                <span>成员管理</span>
+                <button class="btn" id="refresh-users" style="float:right">刷新</button>
+              </div>
+              <div class="card-body tight">
+                <table>
+                  <thead><tr><th>邮箱</th><th>角色</th><th>状态</th><th></th></tr></thead>
+                  <tbody id="user-rows"></tbody>
+                </table>
+                <div class="card-body">
+                  <div class="row wrap">
+                    <input id="new-user-email" placeholder="新成员邮箱" style="flex:1;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                    <input id="new-user-password" type="password" placeholder="初始密码(≥8位)" style="width:160px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                    <select id="new-user-role" style="padding:9px 12px;border:1px solid var(--border);border-radius:10px">
+                      <option value="member">member</option><option value="admin">admin</option>
+                    </select>
+                    <button class="btn primary" id="create-user">添加</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head">审计日志</div>
+              <div class="card-body tight"><div id="audit-list"></div></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+  const API = "/api/v1";
+  const $ = (sel) => document.querySelector(sel);
+  const state = { token: localStorage.getItem("agent_token") || "", user: null, sessions: [], currentSession: null, streaming: false };
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function toast(text, ms = 2600) {
+    const el = $("#toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), ms);
+  }
+
+  async function api(path, options = {}) {
+    const headers = Object.assign({}, options.headers || {});
+    if (state.token) headers.Authorization = "Bearer " + state.token;
+    if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
+    const resp = await fetch(API + path, Object.assign({}, options, { headers }));
+    if (resp.status === 401) { logout(); throw new Error("登录已过期，请重新登录"); }
+    if (resp.status === 204) return null;
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error((data.error && data.error.message) || "请求失败（HTTP " + resp.status + "）");
+    return data;
+  }
+
+  /* ---------------- 认证 ---------------- */
+  async function login(email, password) {
+    const resp = await fetch(API + "/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error((data.error && data.error.message) || "登录失败");
+    state.token = data.access_token;
+    localStorage.setItem("agent_token", state.token);
+    state.user = data.user;
+    enterApp();
+  }
+
+  function logout() {
+    state.token = ""; state.user = null; state.sessions = []; state.currentSession = null;
+    localStorage.removeItem("agent_token");
+    $("#app").classList.add("hidden");
+    $("#login").classList.remove("hidden");
+  }
+
+  async function restore() {
+    if (!state.token) return;
+    try {
+      state.user = await api("/auth/me");
+      enterApp();
+    } catch (err) { logout(); }
+  }
+
+  function enterApp() {
+    const u = state.user || {};
+    $("#login").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    $("#tenant-pill").textContent = u.tenant_name || "—";
+    $("#who").textContent = (u.display_name || u.email || "") + " · " + (u.role || "");
+    $(".tab[data-tab='admin']").classList.toggle("hidden", !["owner", "admin"].includes(u.role));
+    loadSessions();
+    if (["owner", "admin"].includes(u.role)) { loadStats(); loadUsers(); loadAudits(); }
+    loadDocs();
+  }
+
+  /* ---------------- 会话 ---------------- */
+  async function loadSessions() {
+    const rows = await api("/sessions");
+    state.sessions = rows;
+    renderSessions();
+    if (!state.currentSession && rows.length) selectSession(rows[0].id);
+  }
+
+  function renderSessions() {
+    const box = $("#session-list");
+    if (!state.sessions.length) { box.innerHTML = '<p class="muted small" style="padding:12px">还没有会话</p>'; return; }
+    box.innerHTML = state.sessions.map((s) =>
+      `<div class="session-item ${s.id === state.currentSession ? "active" : ""}" data-id="${esc(s.id)}">
+        <span class="title">${esc(s.title || "未命名会话")}</span>
+        <button class="del" data-del="${esc(s.id)}" title="删除">✕</button>
+      </div>`).join("");
+    box.querySelectorAll(".session-item").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        if (ev.target.dataset.del) return;
+        selectSession(el.dataset.id);
+      });
+    });
+    box.querySelectorAll("[data-del]").forEach((btn) => {
+      btn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (!confirm("删除该会话及其全部消息？")) return;
+        await api("/sessions/" + btn.dataset.del, { method: "DELETE" });
+        if (state.currentSession === btn.dataset.del) { state.currentSession = null; $("#chat-log").innerHTML = '<div class="empty">选择左侧会话，或直接发送一条消息开始对话。</div>'; }
+        loadSessions();
+      });
+    });
+  }
+
+  async function selectSession(id) {
+    state.currentSession = id;
+    renderSessions();
+    const messages = await api("/sessions/" + id + "/messages");
+    const log = $("#chat-log");
+    if (!messages.length) {
+      log.innerHTML = '<div class="empty">开始你的第一个问题吧。</div>';
+    } else {
+      log.innerHTML = messages.map((m) => messageHtml(m.role, m.content)).join("");
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function messageHtml(role, content) {
+    const isUser = role === "user";
+    return `<div class="msg ${isUser ? "user" : "assistant"}">
+      <div class="avatar">${isUser ? "我" : "AI"}</div>
+      <div class="bubble">${esc(content || "")}</div>
+    </div>`;
+  }
+
+  $("#new-session").addEventListener("click", () => {
+    state.currentSession = null;
+    renderSessions();
+    $("#chat-log").innerHTML = '<div class="empty">已开启新会话，发送消息后将自动创建。</div>';
+    $("#message").focus();
+  });
+
+  /* ---------------- 流式对话 ---------------- */
+  function appendMessage(role, text) {
+    const log = $("#chat-log");
+    const empty = log.querySelector(".empty");
+    if (empty) empty.remove();
+    const div = document.createElement("div");
+    div.className = "msg " + (role === "user" ? "user" : "assistant");
+    div.innerHTML = `<div class="avatar">${role === "user" ? "我" : "AI"}</div><div class="bubble"></div>`;
+    div.querySelector(".bubble").textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div.querySelector(".bubble");
+  }
+
+  async function sendMessage() {
+    const input = $("#message");
+    const text = input.value.trim();
+    if (!text || state.streaming) return;
+    state.streaming = true;
+    $("#send").disabled = true;
+    input.value = "";
+    input.style.height = "auto";
+    appendMessage("user", text);
+    const bubble = appendMessage("assistant", "");
+    const toolLine = document.createElement("div");
+    toolLine.className = "tool-line";
+    bubble.parentElement.querySelector(".bubble").after(toolLine);
+
+    try {
+      const resp = await fetch(API + "/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + state.token },
+        body: JSON.stringify({ session_id: state.currentSession, message: text }),
+      });
+      if (resp.status === 401) { logout(); return; }
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        throw new Error((data.error && data.error.message) || "对话失败（HTTP " + resp.status + "）");
+      }
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let content = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) >= 0) {
+          const block = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          let event = "message", data = "";
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) event = line.slice(6).trim();
+            else if (line.startsWith("data:")) data += line.slice(5).trim();
+          }
+          if (!data) continue;
+          let payload = {};
+          try { payload = JSON.parse(data); } catch (e) { continue; }
+          if (event === "meta") {
+            if (payload.session_id) { state.currentSession = payload.session_id; }
+          } else if (event === "token") {
+            content += payload.text || "";
+            bubble.textContent = content;
+            $("#chat-log").scrollTop = $("#chat-log").scrollHeight;
+          } else if (event === "tool_start") {
+            toolLine.textContent = "调用工具：" + payload.name + " …";
+          } else if (event === "tool_end") {
+            toolLine.textContent = "工具完成：" + payload.name;
+          } else if (event === "done") {
+            bubble.textContent = payload.content || content;
+            const names = (payload.tools || []).join("、");
+            toolLine.textContent = names ? "使用工具：" + names : "";
+          } else if (event === "error") {
+            toolLine.textContent = "";
+            bubble.textContent = (content || "") + "\n[错误] " + payload.message;
+          }
+        }
+      }
+      await loadSessions();
+    } catch (err) {
+      bubble.textContent = "[错误] " + err.message;
+      toast(err.message);
+    } finally {
+      state.streaming = false;
+      $("#send").disabled = false;
+      input.focus();
+    }
+  }
+
+  $("#send").addEventListener("click", sendMessage);
+  $("#message").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendMessage(); }
+  });
+
+  /* ---------------- 知识库 ---------------- */
+  async function loadDocs() {
+    try {
+      const rows = await api("/documents");
+      const box = $("#doc-list");
+      if (!rows.length) { box.innerHTML = '<p class="muted small">暂无文档</p>'; return; }
+      box.innerHTML = rows.map((d) =>
+        `<div class="doc-item">
+          <span class="name" title="${esc(d.title)}">${esc(d.title)}</span>
+          <span class="muted small">${d.chunk_count ?? "?"} 块</span>
+          <button class="btn danger" data-doc="${esc(d.id)}">删除</button>
+        </div>`).join("");
+      box.querySelectorAll("[data-doc]").forEach((btn) => btn.addEventListener("click", async () => {
+        if (!confirm("删除该文档及其全部切片？")) return;
+        await api("/documents/" + btn.dataset.doc, { method: "DELETE" });
+        toast("已删除");
+        loadDocs();
+      }));
+    } catch (err) { toast(err.message); }
+  }
+
+  $("#upload-btn").addEventListener("click", async () => {
+    const file = $("#doc-file").files[0];
+    if (!file) { toast("请选择文件"); return; }
+    const form = new FormData();
+    form.append("file", file);
+    $("#upload-btn").disabled = true;
+    try {
+      const doc = await api("/documents", { method: "POST", body: form });
+      toast("已入库：" + doc.title);
+      $("#doc-file").value = "";
+      loadDocs();
+    } catch (err) { toast(err.message); } finally { $("#upload-btn").disabled = false; }
+  });
+
+  $("#search-btn").addEventListener("click", async () => {
+    const query = $("#search-input").value.trim();
+    if (!query) return;
+    const box = $("#search-hits");
+    box.innerHTML = '<p class="muted small">检索中…</p>';
+    try {
+      const data = await api("/documents/search", { method: "POST", body: JSON.stringify({ query, top_k: 5 }) });
+      if (!data.hits.length) { box.innerHTML = '<p class="muted small">没有命中任何片段</p>'; return; }
+      box.innerHTML = data.hits.map((hit) =>
+        `<div class="hit"><div class="small muted">${esc(hit.document_title)} · <span class="score">${hit.score.toFixed(3)}</span></div>${esc(hit.content)}</div>`).join("");
+    } catch (err) { box.innerHTML = '<p class="muted small">' + esc(err.message) + "</p>"; }
+  });
+
+  /* ---------------- 管理台 ---------------- */
+  async function loadStats() {
+    try {
+      const s = await api("/admin/stats");
+      const cards = [["用户数", s.users], ["会话数", s.sessions], ["消息数", s.messages], ["文档数", s.documents]];
+      $("#stat-grid").innerHTML = cards.map(([label, num]) =>
+        `<div class="card stat"><div class="num">${num ?? 0}</div><div class="label">${label}</div></div>`).join("");
+    } catch (err) { /* 非管理员忽略 */ }
+  }
+
+  async function loadUsers() {
+    try {
+      const rows = await api("/admin/users");
+      $("#user-rows").innerHTML = rows.map((u) =>
+        `<tr>
+          <td>${esc(u.email)}</td>
+          <td><span class="tag">${esc(u.role)}</span></td>
+          <td><span class="tag ${u.is_active ? "ok" : "off"}">${u.is_active ? "启用" : "停用"}</span></td>
+          <td>${u.role === "owner" ? "" : `<button class="btn danger" data-user="${esc(u.id)}" data-active="${u.is_active}">${u.is_active ? "停用" : "启用"}</button>`}</td>
+        </tr>`).join("");
+      $("#user-rows").querySelectorAll("[data-user]").forEach((btn) => btn.addEventListener("click", async () => {
+        try {
+          await api("/admin/users/" + btn.dataset.user, { method: "PATCH", body: JSON.stringify({ is_active: btn.dataset.active !== "true" }) });
+          loadUsers(); toast("已更新");
+        } catch (err) { toast(err.message); }
+      }));
+    } catch (err) { /* 非管理员忽略 */ }
+  }
+
+  async function loadAudits() {
+    try {
+      const rows = await api("/admin/audit?limit=20");
+      $("#audit-list").innerHTML = rows.map((a) =>
+        `<div class="doc-item small"><span class="name">${esc(a.action)}</span><span class="muted">${esc((a.created_at || "").replace("T", " ").slice(0, 19))}</span></div>`).join("")
+        || '<p class="muted small" style="padding:12px">暂无日志</p>';
+    } catch (err) { /* 非管理员忽略 */ }
+  }
+
+  $("#refresh-users").addEventListener("click", () => { loadUsers(); loadAudits(); loadStats(); });
+  $("#create-user").addEventListener("click", async () => {
+    const email = $("#new-user-email").value.trim();
+    const password = $("#new-user-password").value;
+    const role = $("#new-user-role").value;
+    if (!email || password.length < 8) { toast("请填写邮箱和至少 8 位密码"); return; }
+    try {
+      await api("/admin/users", { method: "POST", body: JSON.stringify({ email, password, role }) });
+      $("#new-user-email").value = ""; $("#new-user-password").value = "";
+      loadUsers(); toast("成员已创建");
+    } catch (err) { toast(err.message); }
+  });
+
+  /* ---------------- 标签页 ---------------- */
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
+      ["chat", "docs", "admin"].forEach((name) => $("#tab-" + name).classList.toggle("hidden", name !== tab.dataset.tab));
+      if (tab.dataset.tab === "admin" && ["owner", "admin"].includes(state.user?.role)) { loadStats(); loadUsers(); loadAudits(); }
+      if (tab.dataset.tab === "docs") loadDocs();
+    });
+  });
+
+  $("#login-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = $("#login-btn");
+    btn.disabled = true;
+    $("#login-error").textContent = "";
+    try {
+      await login($("#email").value.trim(), $("#password").value);
+    } catch (err) {
+      $("#login-error").textContent = err.message;
+    } finally { btn.disabled = false; }
+  });
+
+  $("#logout").addEventListener("click", logout);
+  restore();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+services:
+  agent:
+    build: .
+    image: enterprise-agent:latest
+    env_file:
+      - .env
+    environment:
+      ENVIRONMENT: prod
+      DATABASE_URL: sqlite+aiosqlite:////app/data/agent.db
+    ports:
+      - "8088:8088"
+    volumes:
+      - agent-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8088/healthz').status == 200 else 1)"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  agent-data:
