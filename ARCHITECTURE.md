@@ -13,12 +13,12 @@
 ┌──────────────────────────────────────────────────────────┐
 │ 接入层  FastAPI 中间件：请求 ID、耗时、CORS、安全响应头、错误封装 │
 ├──────────────────────────────────────────────────────────┤
-│ 静态层  /console 单文件 Web 控制台（登录/对话/知识库/管理台）   │
+│ 静态层  /console 单文件 Web 控制台（登录/对话/知识库/标书/管理台）  │
 ├──────────────────────────────────────────────────────────┤
-│ API 层  auth / sessions / chat / documents / admin / health │
+│ API 层  auth / sessions / chat / documents / bid / admin / health │
 │         依赖注入：DB 会话、当前用户、角色校验、限流            │
 ├──────────────────────────────────────────────────────────┤
-│ 领域层  LangGraph Agent、RAG 入库与检索、审计、口令与 JWT      │
+│ 领域层  LangGraph Agent、RAG 入库与检索、标书抽取、审计、口令与 JWT │
 ├──────────────────────────────────────────────────────────┤
 │ 数据层  SQLAlchemy Async ORM（SQLite / PostgreSQL）          │
 └──────────────────────────────────────────────────────────┘
@@ -78,6 +78,18 @@ POST /api/v1/chat {message, session_id?}
 
 未配置 `EMBEDDING_BASE_URL` 时使用**字符二元组哈希 + L2 归一化**（512 维）。它只保证"同措辞可召回"，不具备语义泛化能力，因此仅用于开发/测试；生产必须配置真实嵌入模型。
 
+### 3.4 标书解析
+
+```text
+上传：扩展名/大小校验 → 抽文本（pypdf | python-docx | 多编码兜底）→ 存 data/bids/<tenant_id>/
+      → 建 BidProject(status=extracting) 并提交 202 → 立即返回
+后台：asyncio.create_task → 独立 DB 会话 → 截断到 24000 字
+      → 模型输出 JSON（summary + requirements）→ 分类收敛/废标识别/指纹去重
+      → 替换旧 requirements → status=ready（失败写 error 与 failed）
+```
+
+抽取结果的业务修正都在 `normalize_payload` 里做，而不是散落在路由：分类只允许五类；含"废标/否决/投标无效"字样的条目强制归为废标条款并标记必选；评分项一律不算必选；同一句话换个说法重复输出时按正文指纹（含包含关系）合并。前端轮询间隔 1.5 秒，直到 `ready` / `failed`。
+
 ## 4. 数据模型
 
 | 表 | 关键字段 | 关系 |
@@ -88,6 +100,8 @@ POST /api/v1/chat {message, session_id?}
 | `messages` | session_id, role, content, meta(JSON) | N:1 session |
 | `documents` | tenant_id, uploaded_by, title, chunk_count, status | 1:N chunks |
 | `chunks` | document_id, tenant_id, ordinal, content, embedding(JSON) | N:1 document |
+| `bid_projects` | tenant_id, user_id, name, filename, status, summary(JSON), error | 1:N bid_requirements |
+| `bid_requirements` | project_id, category, title, detail, mandatory, section, page, score | N:1 project（级联删除） |
 | `audit_logs` | tenant_id, user_id, action, resource_*, status, ip, detail | 无外键（保留历史） |
 
 主键统一为 32 位 hex UUID 字符串，避免自增 ID 泄露规模。时间统一 UTC 存储，出参序列化为 `...Z`。
@@ -133,6 +147,7 @@ SQLite 连接建立时执行 `PRAGMA foreign_keys=ON / journal_mode=WAL / busy_t
 - **JWT 无状态**：停用用户后，已签发 token 在过期前仍可用；`get_current_user` 每次查库可缓解（已实现），但角色变更同样实时生效——这是有意的"每次请求校验"设计，代价是一次额外查询。
 - **限流在进程内**：多副本时各自计数，仅作兜底；正式环境应换 Redis。
 - **向量检索为内存暴力扫描**：租户内 chunk 全量载入计算余弦，万级以内可接受；更大规模应接 pgvector / Milvus，并改为 ANN 索引。
-- **同步文本解析**：目前仅支持 UTF-8 文本；PDF/DOCX 需引入解析器并改为任务队列异步处理。
+- **两类文件的解析策略不同**：知识库 RAG 只接受文本类文件（PDF/DOCX 需先转文本，保证切分与引用可追溯）；标书模块直接解析 PDF/DOCX 并在后台任务里抽取要求，失败会落 `error` 而不是静默空结果。
+- **标书模块是 P1**：只做"抽取 + 清单 + 去重分类"；资质库比对、逐条应答草稿、Word 导出、评分合规规则与公开标书评测集在 P2/P3。扫描件 PDF 无 OCR，首版只解析前 24000 字。
 - **SSE 断线重连**：未实现 `Last-Event-ID` 续传，刷新后从消息表恢复历史。
 - **控制台为单文件纯文本渲染**：回答按纯文本展示（未接 Markdown），会话列表分页/搜索、刷新令牌与 SSO 尚未实现；作为"开箱即用"的运维与联调界面，生产可替换为独立前端。

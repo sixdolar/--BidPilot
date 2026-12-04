@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -34,6 +35,8 @@ def main() -> int:
         browser = p.chromium.launch(channel="msedge", headless=not args.headed)
         page = browser.new_page(viewport={"width": 1360, "height": 900})
         page.goto(f"{args.base_url}/console/", wait_until="networkidle")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(DATA / "ui-login.png"), full_page=False)
         page.fill("#email", args.email)
         page.fill("#password", args.password)
         page.click("#login-btn")
@@ -78,6 +81,21 @@ def main() -> int:
         hits = page.query_selector_all(".hit")
         print(f"知识库检索命中：{len(hits)} 条")
         page.screenshot(path=str(DATA / "ui-docs.png"), full_page=False)
+
+        # 标书：上传招标文件 → 等真实模型抽取 → 截图要求清单
+        page.click(".tab[data-tab='bid']")
+        page.wait_for_timeout(400)
+        tender = DATA / "tender_sample.docx"
+        if not tender.exists():
+            subprocess.run([sys.executable, str(ROOT / "scripts" / "make_tender_sample.py")], check=True)
+        page.set_input_files("#bid-file", str(tender))
+        page.fill("#bid-name", "政务云数据中台（二期）")
+        page.click("#bid-upload")
+        page.wait_for_selector("#bid-reqs .req", timeout=180000)
+        page.wait_for_timeout(3200)
+        reqs = len(page.query_selector_all("#bid-reqs .req"))
+        print(f"标书：抽取到 {reqs} 条要求")
+        page.screenshot(path=str(DATA / "ui-bid.png"), full_page=False)
 
         page.click(".tab[data-tab='admin']")
         page.wait_for_timeout(1300)

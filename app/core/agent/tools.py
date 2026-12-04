@@ -147,7 +147,7 @@ async def http_get(url: str, allowed_hosts: list[str]) -> str:
         return f"抓取失败：{problem}"
     try:
         async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT, follow_redirects=False) as client:
-            response = await client.get(url, headers={"User-Agent": "enterprise-agent/0.1"})
+            response = await client.get(url, headers={"User-Agent": "bidpilot/0.1"})
     except httpx.HTTPError as exc:
         return f"抓取失败：{exc}"
     text = response.text[:_MAX_HTTP_BYTES]

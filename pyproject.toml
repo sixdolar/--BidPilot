@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "enterprise-agent"
+name = "bidpilot"
 version = "0.1.0"
-description = "企业级 Agent 应用平台：FastAPI + LangGraph + OpenAI 兼容模型"
+description = "标航 BidPilot：投标应答助手，FastAPI + LangGraph + OpenAI 兼容模型"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -24,6 +24,8 @@ dependencies = [
     "python-multipart>=0.0.9",
     "numpy>=2.0",
     "tzdata>=2024.1",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
 ]
 
 [project.optional-dependencies]

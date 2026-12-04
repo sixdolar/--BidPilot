@@ -53,7 +53,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app = FastAPI(
         title=settings.app_name,
         version=__version__,
-        description="企业级 Agent 应用平台：多租户、RBAC、工具调用、知识库 RAG 与审计。",
+        description="投标应答助手：解析招标文件、抽取要求清单、评估废标风险；多租户、RBAC、RAG 与审计。",
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url=None,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>企业级 Agent 控制台</title>
+<title>标航 BidPilot · 投标应答助手</title>
 <style>
   :root {
     --bg: #f6f7fb;
@@ -151,11 +151,16 @@
   .grow { flex: 1; }
   .doc-item, .user-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; }
   .doc-item:hover, .user-item:hover { background: #f7f9fd; }
+  .doc-item.active { background: var(--brand-soft); }
   .doc-item .name, .user-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
   .hit { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
   .hit .score { color: var(--brand); font-size: 12px; }
+  .req { border-left: 3px solid var(--border); padding: 6px 0 6px 12px; margin-bottom: 14px; }
+  .req .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .req .detail { margin-top: 6px; white-space: pre-wrap; line-height: 1.65; }
+  .chip { padding: 4px 10px; border-radius: 999px; background: #f1f4fb; font-size: 12px; }
   .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
   .stat { padding: 16px; }
   .stat .num { font-size: 24px; font-weight: 700; margin-bottom: 4px; }
@@ -184,8 +189,8 @@
 <!-- ============ 登录 ============ -->
 <div id="login">
   <form class="login-card" id="login-form" autocomplete="on">
-    <h1>企业级 Agent 控制台</h1>
-    <p class="sub">多租户 · 知识库 · 工具调用 · 全链路审计</p>
+    <h1>标航 BidPilot</h1>
+    <p class="sub">投标应答助手 · 知识库 · 全链路审计</p>
     <div class="field">
       <label for="email">邮箱</label>
       <input id="email" type="email" required placeholder="admin@example.com" />
@@ -207,7 +212,7 @@
 <!-- ============ 主界面 ============ -->
 <div id="app" class="hidden">
   <header class="topbar">
-    <div class="brand"><span class="logo">A</span><span>企业级 Agent</span></div>
+    <div class="brand"><span class="logo">标</span><span>标航 BidPilot</span></div>
     <span class="pill" id="tenant-pill">—</span>
     <div class="spacer"></div>
     <span class="who" id="who">—</span>
@@ -226,6 +231,7 @@
       <div class="tabs">
         <button class="tab active" data-tab="chat">对话</button>
         <button class="tab" data-tab="docs">知识库</button>
+        <button class="tab" data-tab="bid">标书</button>
         <button class="tab" data-tab="admin">管理台</button>
       </div>
 
@@ -233,7 +239,7 @@
         <!-- 对话 -->
         <section id="tab-chat" class="chat-panel">
           <div class="card chat-log" id="chat-log">
-            <div class="empty">选择左侧会话，或直接发送一条消息开始对话。<br />Agent 会自动检索知识库、调用工具并流式回答。</div>
+            <div class="empty">选择左侧会话，或直接发送一条消息开始对话。<br />助手会自动检索知识库、调用工具并流式回答。</div>
           </div>
           <div class="card composer">
             <textarea id="message" placeholder="输入问题，Enter 发送，Shift+Enter 换行"></textarea>
@@ -263,6 +269,34 @@
                   <button class="btn" id="search-btn">检索</button>
                 </div>
                 <div id="search-hits" style="margin-top:12px"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 标书 -->
+        <section id="tab-bid" class="hidden">
+          <div class="card">
+            <div class="card-head">上传招标文件</div>
+            <div class="card-body">
+              <div class="row wrap">
+                <input type="file" id="bid-file" accept=".pdf,.docx,.txt,.md,.csv,.json" />
+                <input id="bid-name" placeholder="项目名称（可选）" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <button class="btn primary" id="bid-upload">上传并解析</button>
+              </div>
+              <p class="muted small">支持 PDF / Word / txt。上传后后台抽取资格条件、评分办法、废标条款与格式要求，通常需要 10–40 秒。</p>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head">标书项目</div>
+              <div class="card-body tight" id="bid-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">要求清单 <span class="muted small" id="bid-status"></span></div>
+              <div class="card-body">
+                <div id="bid-summary"></div>
+                <div id="bid-reqs"></div>
               </div>
             </div>
           </div>
@@ -312,7 +346,7 @@
   "use strict";
   const API = "/api/v1";
   const $ = (sel) => document.querySelector(sel);
-  const state = { token: localStorage.getItem("agent_token") || "", user: null, sessions: [], currentSession: null, streaming: false };
+  const state = { token: localStorage.getItem("agent_token") || "", user: null, sessions: [], currentSession: null, currentBid: null, streaming: false };
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -582,6 +616,113 @@
     } catch (err) { box.innerHTML = '<p class="muted small">' + esc(err.message) + "</p>"; }
   });
 
+  /* ---------------- 标书 ---------------- */
+  const BID_LABELS = { disqualification: "废标条款", qualification: "资格条件", scoring: "评分办法", format: "格式与递交", other: "其他要求" };
+  const BID_COLORS = { disqualification: "#d64545", qualification: "#3457d5", scoring: "#b7791f", format: "#2f855a", other: "#8a94a6" };
+  const BID_ORDER = ["disqualification", "qualification", "scoring", "format", "other"];
+  let bidPollTimer = null;
+
+  async function loadBidProjects() {
+    try {
+      const rows = await api("/bid/projects");
+      const box = $("#bid-list");
+      if (!rows.length) { box.innerHTML = '<p class="muted small" style="padding:12px">还没有标书项目，先上传一份招标文件。</p>'; return; }
+      box.innerHTML = rows.map((p) => {
+        const total = (p.summary && p.summary.counts && p.summary.counts.total) || 0;
+        const tag = p.status === "ready" ? '<span class="tag ok">已解析</span>'
+          : p.status === "failed" ? '<span class="tag off">失败</span>' : '<span class="tag">解析中</span>';
+        return `<div class="doc-item ${p.id === state.currentBid ? "active" : ""}" data-bid="${esc(p.id)}">
+          <span class="name" title="${esc(p.name)}">${esc(p.name)}</span>
+          <span class="muted small">${total} 条</span>${tag}
+          <button class="btn danger" data-delbid="${esc(p.id)}">删除</button>
+        </div>`;
+      }).join("");
+      box.querySelectorAll("[data-bid]").forEach((el) => {
+        el.addEventListener("click", (ev) => { if (!ev.target.dataset.delbid) selectBidProject(el.dataset.bid); });
+      });
+      box.querySelectorAll("[data-delbid]").forEach((btn) => btn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        if (!confirm("删除该标书项目及其全部要求条目？")) return;
+        await api("/bid/projects/" + btn.dataset.delbid, { method: "DELETE" });
+        if (state.currentBid === btn.dataset.delbid) { state.currentBid = null; $("#bid-status").textContent = ""; $("#bid-summary").innerHTML = ""; $("#bid-reqs").innerHTML = ""; }
+        loadBidProjects();
+      }));
+    } catch (err) { toast(err.message); }
+  }
+
+  function renderBidDetail(p) {
+    $("#bid-status").textContent = p.status === "extracting" ? "解析中…" : "";
+    if (p.status === "failed") {
+      $("#bid-summary").innerHTML = `<p class="small" style="color:var(--err)">解析失败：${esc(p.error || "未知原因")}</p>`;
+      $("#bid-reqs").innerHTML = "";
+      return;
+    }
+    const s = p.summary || {};
+    const counts = p.counts || {};
+    const meta = [["买方", s.buyer], ["预算", s.budget], ["截止", s.deadline]]
+      .filter(([, value]) => value).map(([key, value]) => `${key}：${esc(value)}`).join(" · ");
+    $("#bid-summary").innerHTML =
+      (meta ? `<div class="small muted">${meta}</div>` : "") +
+      `<div class="row wrap" style="margin:10px 0">${BID_ORDER.map((c) => `<span class="chip">${BID_LABELS[c]} ${counts[c] || 0}</span>`).join("")}</div>` +
+      (s.truncated ? '<p class="small muted">文档较长，本次只解析了前 24000 字。</p>' : "");
+    if (!p.requirements.length) {
+      $("#bid-reqs").innerHTML = p.status === "extracting" ? '<p class="muted small">正在抽取要求清单…</p>' : '<p class="muted small">暂无要求条目</p>';
+      return;
+    }
+    $("#bid-reqs").innerHTML = p.requirements.map((r) =>
+      `<div class="req" style="border-left-color:${BID_COLORS[r.category] || "#cbd5e1"}">
+        <div class="head">
+          <span class="tag">${esc(r.category_label || BID_LABELS[r.category] || r.category)}</span>
+          <strong>${esc(r.title)}</strong>
+          ${r.mandatory ? '<span class="tag off">必须响应</span>' : ""}
+          <span class="muted small">${esc([r.section, r.page ? `第 ${r.page} 页` : ""].filter(Boolean).join(" · "))}</span>
+          ${r.score != null ? `<span class="tag ok">${r.score} 分</span>` : ""}
+        </div>
+        <div class="detail">${esc(r.detail)}</div>
+      </div>`).join("");
+  }
+
+  async function selectBidProject(id) {
+    state.currentBid = id;
+    try {
+      const project = await api("/bid/projects/" + id);
+      renderBidDetail(project);
+      loadBidProjects();
+    } catch (err) { toast(err.message); }
+  }
+
+  function pollBidProject(id) {
+    clearTimeout(bidPollTimer);
+    const tick = async () => {
+      try {
+        const project = await api("/bid/projects/" + id);
+        if (state.currentBid === id) renderBidDetail(project);
+        loadBidProjects();
+        if (project.status === "extracting") { bidPollTimer = setTimeout(tick, 1500); return; }
+        toast(project.status === "ready" ? "解析完成：共 " + project.requirements.length + " 条要求" : "解析失败：" + (project.error || ""));
+      } catch (err) { bidPollTimer = setTimeout(tick, 3000); }
+    };
+    bidPollTimer = setTimeout(tick, 1200);
+  }
+
+  $("#bid-upload").addEventListener("click", async () => {
+    const file = $("#bid-file").files[0];
+    if (!file) { toast("请选择招标文件"); return; }
+    const form = new FormData();
+    form.append("file", file);
+    form.append("name", $("#bid-name").value.trim());
+    const btn = $("#bid-upload");
+    btn.disabled = true;
+    try {
+      const project = await api("/bid/projects", { method: "POST", body: form });
+      toast("已开始解析：" + project.name);
+      $("#bid-file").value = ""; $("#bid-name").value = "";
+      await loadBidProjects();
+      await selectBidProject(project.id);
+      pollBidProject(project.id);
+    } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+  });
+
   /* ---------------- 管理台 ---------------- */
   async function loadStats() {
     try {
@@ -637,9 +778,10 @@
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-      ["chat", "docs", "admin"].forEach((name) => $("#tab-" + name).classList.toggle("hidden", name !== tab.dataset.tab));
+      ["chat", "docs", "bid", "admin"].forEach((name) => $("#tab-" + name).classList.toggle("hidden", name !== tab.dataset.tab));
       if (tab.dataset.tab === "admin" && ["owner", "admin"].includes(state.user?.role)) { loadStats(); loadUsers(); loadAudits(); }
       if (tab.dataset.tab === "docs") loadDocs();
+      if (tab.dataset.tab === "bid") loadBidProjects();
     });
   });
 

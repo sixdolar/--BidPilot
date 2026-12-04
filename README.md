@@ -1,6 +1,8 @@
-# 企业级 Agent 应用平台
+# 标航 BidPilot · 投标应答助手
 
-基于 **FastAPI + LangGraph + OpenAI 兼容模型** 的企业级 Agent 平台：多租户隔离、RBAC 权限、工具调用、知识库 RAG、审计日志、可观测指标，外加一个开箱即用的 Web 控制台。
+标航（BidPilot）是给投标团队用的 AI 应答助手：上传招标文件，自动抽取资格条件、评分办法与废标条款，逐条生成带引用的应答草稿，并检查漏项与风险——目标是**少废标、省时间、把老投标人的经验沉淀下来**。
+
+底座是一个 **FastAPI + LangGraph + OpenAI 兼容模型** 的企业级 Agent 平台：多租户隔离、RBAC 权限、工具调用、知识库 RAG、审计日志、可观测指标，外加一个开箱即用的 Web 控制台。
 
 后端不绑定任何模型厂商——任何兼容 `/chat/completions` 的网关（DeepSeek、通义、vLLM、One-API、OpenAI）都能直接接入；未配置 Key 时自动降级为离线 Mock 模型，整条链路仍可联调。
 
@@ -15,6 +17,8 @@
 | 智能对话 | LangGraph `agent ↔ tools` 循环，SSE 流式输出，多轮上下文，前端实时展示工具调用过程 |
 | 工具调用 | 知识库检索、计算器、当前时间、受限 HTTP 请求（仅 HTTPS + 域名白名单 + 私网地址拦截） |
 | 知识库 RAG | 上传 txt/md/csv/json/html，自动切分、向量化、余弦检索；未配置嵌入服务时用本地哈希向量兜底 |
+| 标书解析 | 上传 PDF / Word / txt 招标文件，真实模型抽取资格条件、评分办法、废标条款与格式要求，自动去重、按分类归档 |
+| 应答清单 | 按「废标条款 / 资格条件 / 评分办法 / 格式与递交」分组，废标条款强制标记「必须响应」，顶部汇总买方、预算、截止时间 |
 | 审计日志 | 登录、注册、成员变更、文档上传/删除、密码重置等关键操作留痕（含 IP 与操作人） |
 | 可观测性 | 单行 JSON 日志、请求 ID 贯穿全链路、`/healthz` `/readyz` `/metrics` 探针与指标 |
 | 安全基线 | 用户级限流、CORS 白名单、安全响应头、统一错误响应（不泄露堆栈）、生产配置强校验 |
@@ -51,7 +55,7 @@ uvicorn app.main:app --reload --port 8088
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `APP_NAME` | `企业级 Agent 平台` | 服务名 |
+| `APP_NAME` | `标航 BidPilot` | 服务名 |
 | `ENVIRONMENT` | `dev` | `dev` / `test` / `prod`；`prod` 会强制校验密钥与 CORS |
 | `SECRET_KEY` | 开发占位值 | JWT 签名密钥，生产必须换成随机值 |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./data/agent.db` | 异步连接串，可换 PostgreSQL |
@@ -68,6 +72,7 @@ uvicorn app.main:app --reload --port 8088
 | `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `800` / `120` | 切分粒度 |
 | `RAG_TOP_K` / `RAG_MAX_UPLOAD_MB` | `4` / `5` | 检索条数与上传大小上限 |
 | `RATE_LIMIT_PER_MINUTE` | `60` | 单用户每分钟对话次数 |
+| `BID_MAX_UPLOAD_MB` | `20` | 招标文件上传大小上限 |
 
 ## API 一览
 
@@ -84,6 +89,8 @@ uvicorn app.main:app --reload --port 8088
 | POST/GET | `/api/v1/documents` | 上传入库 / 文档列表 |
 | DELETE | `/api/v1/documents/{id}` | 删除文档及其切片 |
 | POST | `/api/v1/documents/search` | 知识库检索 |
+| POST/GET | `/api/v1/bid/projects` | 上传招标文件（202，后台解析）/ 标书项目列表 |
+| GET/DELETE | `/api/v1/bid/projects/{id}` | 项目详情（要求清单与统计）/ 删除项目及条目 |
 | GET/POST | `/api/v1/admin/users` | 成员列表 / 创建成员 |
 | PATCH | `/api/v1/admin/users/{id}` | 修改角色、姓名、启停 |
 | POST | `/api/v1/admin/users/{id}/password` | 重置成员密码 |
@@ -109,22 +116,32 @@ SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（
 ## 验证
 
 ```bash
-pytest                                    # 18 项端到端接口测试（离线 Mock 模型）
+pytest                                    # 23 项端到端接口测试（离线 Mock 模型）
 ruff check app tests scripts              # 静态检查
 python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
 python scripts/load_test.py --total 200 --concurrency 20        # 并发压测（输出 p50/p95/p99）
 ```
 
-`scripts/ui_check.py` 用 Playwright（本机 Edge，无需下载浏览器）走一遍「登录 → 对话 → 上传 → 检索 → 管理台」，并输出截图，适合发版前自检。
+`scripts/ui_check.py` 用 Playwright（本机 Edge，无需下载浏览器）走一遍「登录 → 对话 → 上传 → 检索 → 标书解析 → 管理台」，并输出截图，适合发版前自检；`scripts/chat_probe.py` 用来单独观察一次真实模型调用的首 token 延迟、工具调用与用量。
+
+### 试一下标书解析
+
+```bash
+python scripts/make_tender_sample.py     # 生成 data/tender_sample.docx（虚构招标文件）
+```
+
+启动服务后打开控制台 →「标书」→ 选择该文件 →「上传并解析」，10–40 秒后可看到按分类汇总的要求清单。解析依赖真实的 `LLM_API_KEY`；未配置时会明确提示而不是返回空结果。
+
+![标书解析界面](docs/screenshots/ui-bid.png)
 
 ## 架构
 
 ```text
 浏览器 / 客户端 ──HTTP/SSE──▶ FastAPI（请求 ID · 限流 · CORS · 安全头 · 统一错误）
                                  │
-                                 ├─ API 层   auth / sessions / chat / documents / admin / health
-                                 ├─ 服务层   LangGraph Agent（工具循环）、RAG 入库与检索、审计
-                                 ├─ 核心层   security、timeutil、embeddings、chunking、tools
+                                 ├─ API 层   auth / sessions / chat / documents / bid / admin / health
+                                 ├─ 服务层   LangGraph Agent（工具循环）、RAG 入库与检索、标书解析、审计
+                                 ├─ 核心层   security、timeutil、embeddings、chunking、tools、bid 抽取
                                  └─ 数据层   SQLAlchemy Async + SQLite（可换 PostgreSQL）
 ```
 
@@ -136,6 +153,7 @@ dsh_secret_work/
 │   ├── api/              # 路由与依赖（认证、会话、对话、知识库、管理、健康）
 │   ├── core/
 │   │   ├── agent/        # LangGraph 图、模型工厂、工具、提示词
+│   │   ├── bid/          # 招标文件解析：文本抽取、抽取提示词、分类收敛与去重
 │   │   ├── rag/          # 切分、嵌入、向量检索、入库
 │   │   ├── security.py   # JWT 与口令散列
 │   │   └── timeutil.py   # 时区解析与兜底
@@ -146,10 +164,10 @@ dsh_secret_work/
 │   ├── config.py         # 配置与生产校验
 │   ├── logging_setup.py
 │   └── main.py           # 应用装配
-├── scripts/              # 冒烟、UI 自检、压测脚本
+├── scripts/              # 冒烟、UI 自检、压测、招标文件样例生成
 ├── tests/                # pytest 端到端用例
 ├── docs/
-│   ├── screenshots/      # 控制台截图
+│   ├── screenshots/      # 控制台与标书解析截图
 │   └── learning/         # 学习路线、代码导读、踩坑记录、部署与面试材料
 ├── Dockerfile
 ├── docker-compose.yml
@@ -191,6 +209,8 @@ docker compose up -d --build        # 读取 .env，SQLite 数据落在具名卷
 - 限流与部分指标是进程内实现，多副本需外部化
 - 控制台按纯文本渲染回答，未接入 Markdown 渲染；无刷新令牌与 SSO
 - 文档重复上传会生成重复向量，后续可按内容哈希去重
+- 标书模块目前是 P1（抽取 + 清单）：资质库自查、逐条应答草稿、Word 导出与评分合规规则在路线图中
+- 扫描件 PDF 没有 OCR；单份招标文件首版只解析前 24000 字，超长需先拆分
 - Dockerfile / compose 已提供，但本机无 Docker 环境，未做镜像构建验证
 
 ## 许可

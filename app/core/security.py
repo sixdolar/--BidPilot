@@ -19,7 +19,7 @@ _SCRYPT_R = 8
 _SCRYPT_P = 1
 _DKLEN = 32
 _ALGORITHM = "HS256"
-_ISSUER = "enterprise-agent"
+_ISSUER = "bidpilot"
 
 
 def hash_password(password: str) -> str:

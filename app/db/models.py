@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -139,3 +140,49 @@ class AuditLog(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     ip: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BidProject(Base):
+    """一个招标文件项目：上传原件 → 抽取要求清单 → 供应答与合规检查使用。"""
+
+    __tablename__ = "bid_projects"
+    __table_args__ = (Index("ix_bid_projects_tenant_created", "tenant_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    # extracting / ready / failed
+    status: Mapped[str] = mapped_column(String(20), default="extracting", nullable=False)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    requirements: Mapped[list[BidRequirement]] = relationship(
+        back_populates="project", cascade="all, delete-orphan", order_by="BidRequirement.ordinal"
+    )
+
+
+class BidRequirement(Base):
+    """从招标文件中抽取的一条要求：资格条件 / 评分项 / 废标条款 / 格式要求。"""
+
+    __tablename__ = "bid_requirements"
+    __table_args__ = (Index("ix_bid_requirements_project", "project_id", "ordinal"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("bid_projects.id", ondelete="CASCADE"), index=True)
+    # qualification / scoring / disqualification / format / other
+    category: Mapped[str] = mapped_column(String(20), nullable=False, default="other")
+    title: Mapped[str] = mapped_column(String(200), default="")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    section: Mapped[str] = mapped_column(String(120), default="")
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ordinal: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped[BidProject] = relationship(back_populates="requirements")

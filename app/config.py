@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     )
 
     # ---------- 应用 ----------
-    app_name: str = "企业级 Agent 平台"
+    app_name: str = "标航 BidPilot"
     environment: Literal["dev", "test", "prod"] = "dev"
     debug: bool = False
     api_prefix: str = "/api/v1"
@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     rag_max_upload_mb: int = 5
 
+    # ---------- 标书助手 ----------
+    bid_max_upload_mb: int = 20
+
     # ---------- 限流 ----------
     rate_limit_per_minute: int = 60
 
@@ -81,6 +84,11 @@ class Settings(BaseSettings):
     @property
     def upload_dir(self) -> Path:
         return self.data_dir / "uploads"
+
+    @property
+    def bid_dir(self) -> Path:
+        """招标文件原件与解析结果存放目录。"""
+        return self.data_dir / "bids"
 
     @property
     def sqlite_path(self) -> Path | None:
@@ -114,6 +122,7 @@ class Settings(BaseSettings):
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.upload_dir.mkdir(parents=True, exist_ok=True)
+        self.bid_dir.mkdir(parents=True, exist_ok=True)
         db_path = self.sqlite_path
         if db_path is not None:
             db_path.parent.mkdir(parents=True, exist_ok=True)
