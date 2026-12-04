@@ -112,6 +112,7 @@ SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（
 pytest                                    # 18 项端到端接口测试（离线 Mock 模型）
 ruff check app tests scripts              # 静态检查
 python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
+python scripts/load_test.py --total 200 --concurrency 20        # 并发压测（输出 p50/p95/p99）
 ```
 
 `scripts/ui_check.py` 用 Playwright（本机 Edge，无需下载浏览器）走一遍「登录 → 对话 → 上传 → 检索 → 管理台」，并输出截图，适合发版前自检。
@@ -145,15 +146,29 @@ dsh_secret_work/
 │   ├── config.py         # 配置与生产校验
 │   ├── logging_setup.py
 │   └── main.py           # 应用装配
-├── scripts/              # 冒烟与 UI 自检脚本
+├── scripts/              # 冒烟、UI 自检、压测脚本
 ├── tests/                # pytest 端到端用例
-├── docs/screenshots/     # 控制台截图
+├── docs/
+│   ├── screenshots/      # 控制台截图
+│   └── learning/         # 学习路线、代码导读、踩坑记录、部署与面试材料
 ├── Dockerfile
 ├── docker-compose.yml
 └── pyproject.toml
 ```
 
 更细的分层、时序与数据模型见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+## 学习与面试材料
+
+这个项目同时是一份可讲的工程案例，配套文档在 `docs/learning/`：
+
+| 文档 | 内容 |
+| --- | --- |
+| [00-学习路线](docs/learning/00-学习路线.md) | 4 周学习计划、读码方法、STAR 讲述模板、后续增强路线 |
+| [01-代码导读](docs/learning/01-代码导读.md) | 代码地图、一次请求的完整生命周期、6 个关键机制、12 个自测题 |
+| [02-踩坑与决策记录](docs/learning/02-踩坑与决策记录.md) | 14 个真实问题的现象/定位/根因/修复，以及 7 条架构决策 |
+| [03-部署上线手册](docs/learning/03-部署上线手册.md) | Nginx/SSE、systemd、Docker、K8s、PostgreSQL 迁移、压测数据、上线清单 |
+| [04-面试问答](docs/learning/04-面试问答.md) | 25 个高频追问的参考答法，全部可指回代码 |
 
 ## 生产部署
 
