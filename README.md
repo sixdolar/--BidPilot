@@ -24,7 +24,7 @@
 ## 快速开始
 
 ```bash
-cd Agent
+cd D:\dsh_secret_work
 python -m venv .venv
 # Windows
 .venv\Scripts\activate
@@ -130,7 +130,7 @@ python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中�
 目录结构：
 
 ```text
-Agent/
+dsh_secret_work/
 ├── app/
 │   ├── api/              # 路由与依赖（认证、会话、对话、知识库、管理、健康）
 │   ├── core/
