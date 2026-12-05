@@ -72,4 +72,14 @@ jobs:
       - name: Apply migrations
         run: alembic upgrade head
       - name: Pytest (PostgreSQL)
-        run: pytest
+        run: |
+          set -o pipefail
+          pytest -q --tb=short 2>&1 | tee pytest-postgres.log
+      - name: Surface failure lines
+        if: failure()
+        run: |
+          # 公开仓库的 Actions 日志需要登录才能看；把最后几行失败信息做成注解，
+          # 这样未登录也能通过 checks API 看到具体断言。
+          tail -n 10 pytest-postgres.log | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+            echo "::error title=Pytest::$line"
+          done
