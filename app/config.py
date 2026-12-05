@@ -6,8 +6,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# 品牌改名前的默认名；老 .env 里若写着它，启动时自动迁移到新名字。
+LEGACY_APP_NAMES = {"企业级 Agent 平台": "标航 BidPilot"}
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -118,6 +123,12 @@ class Settings(BaseSettings):
     def normalize(self) -> None:
         prefix = self.api_prefix.rstrip("/")
         self.api_prefix = prefix if prefix.startswith("/") else f"/{prefix}"
+
+    @field_validator("app_name")
+    @classmethod
+    def _migrate_legacy_app_name(cls, value: str) -> str:
+        """旧版本的默认名做一次迁移，避免升级后 .env 里还留着上一个品牌。"""
+        return LEGACY_APP_NAMES.get(value.strip(), value.strip())
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)

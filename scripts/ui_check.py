@@ -159,9 +159,14 @@ def main() -> int:
         page.screenshot(path=str(DATA / "ui-bid.png"), full_page=False)
 
         # 资质自查 + 应答草稿（真实模型，耗时取决于条目数）
+        # 上一轮跑完的文案与这一轮完成时相同，用"是否见过运行中"来区分。
+        page.evaluate("() => { window.__sawRunning = false; }")
         page.click("#bid-check")
         page.wait_for_function(
-            "() => (document.querySelector('#bid-task')?.textContent || '').includes('自查完成')",
+            "() => { const t = document.querySelector('#bid-task')?.textContent || '';"
+            " if (t.includes('自查中')) window.__sawRunning = true;"
+            " return window.__sawRunning && t.includes('自查完成')"
+            " && document.querySelectorAll('#bid-summary .tag').length >= 4; }",
             timeout=180000,
         )
         page.wait_for_timeout(600)
@@ -170,9 +175,12 @@ def main() -> int:
         page.wait_for_timeout(3000)
         page.screenshot(path=str(DATA / "ui-bid-check.png"), full_page=False)
 
+        page.evaluate("() => { window.__sawRunning = false; }")
         page.click("#bid-drafts")
         page.wait_for_function(
-            "() => (document.querySelector('#bid-task')?.textContent || '').includes('草稿完成')",
+            "() => { const t = document.querySelector('#bid-task')?.textContent || '';"
+            " if (t.includes('草稿生成中')) window.__sawRunning = true;"
+            " return window.__sawRunning && t.includes('草稿完成'); }",
             timeout=420000,
         )
         print("草稿：" + page.inner_text("#bid-task"))
@@ -182,6 +190,14 @@ def main() -> int:
             page.wait_for_timeout(500)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(DATA / "ui-bid-draft.png"), full_page=False)
+
+        # 草稿生成后再导出，下载到的底稿才包含逐条应答
+        with page.expect_download(timeout=60000) as download_info:
+            page.click("#bid-export")
+        download = download_info.value
+        export_path = DATA / "export_ui.docx"
+        download.save_as(str(export_path))
+        print(f"导出：{download.suggested_filename} {export_path.stat().st_size} 字节")
 
         page.click(".tab[data-tab='quals']")
         page.wait_for_timeout(3600)

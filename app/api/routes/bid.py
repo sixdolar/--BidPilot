@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,8 +17,9 @@ from app.config import Settings
 from app.core.bid import service
 from app.core.bid.check import status_label
 from app.core.bid.constants import CATEGORY_LABELS
+from app.core.bid.export import DOCX_MIME, build_tender_docx
 from app.core.bid.extract import BidFileError, extract_text
-from app.db.models import BidCheck, BidProject, BidRequirement, new_id, utcnow
+from app.db.models import BidCheck, BidProject, BidRequirement, Tenant, new_id, utcnow
 from app.schemas.bid import (
     BidProjectCreateResponse,
     BidProjectDetail,
@@ -224,6 +227,57 @@ async def start_drafts(
     request.app.state.background_tasks.add(task)
     task.add_done_callback(request.app.state.background_tasks.discard)
     return BidTaskResponse(state="drafting", message="正在生成应答草稿，每条约需几秒")
+
+
+@router.get("/projects/{project_id}/export")
+async def export_project(
+    project_id: str,
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """导出 Word 应答底稿：含自查结论、草稿、废标风险与待补充清单。"""
+    project = await _get_owned_project(db, project_id, user.tenant_id)
+    if project.status != "ready":
+        raise HTTPException(status_code=409, detail="要求清单尚未解析完成，请稍候再导出")
+    rows = list(
+        (
+            await db.execute(
+                select(BidRequirement).where(BidRequirement.project_id == project_id).order_by(BidRequirement.ordinal)
+            )
+        ).scalars()
+    )
+    if not rows:
+        raise HTTPException(status_code=409, detail="该项目还没有要求，无法导出")
+    check_rows = (await db.execute(select(BidCheck).where(BidCheck.project_id == project_id))).scalars()
+    checks = {row.requirement_id: row for row in check_rows}
+    tenant_name = await db.scalar(select(Tenant.name).where(Tenant.id == user.tenant_id)) or "投标人"
+
+    payload = await asyncio.to_thread(
+        build_tender_docx,
+        project=project,
+        requirements=rows,
+        checks=checks,
+        tenant_name=tenant_name,
+        generated_at=utcnow(),
+    )
+    await record_audit(
+        db,
+        action="bid.project_export",
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        resource_type="bid_project",
+        resource_id=project_id,
+        ip=client_ip(request),
+        detail={"requirements": len(rows), "bytes": len(payload)},
+    )
+    await db.commit()
+    filename = quote(f"{project.name}-投标应答底稿.docx")
+    return Response(
+        content=payload,
+        media_type=DOCX_MIME,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )
 
 
 async def _get_owned_project(db: AsyncSession, project_id: str, tenant_id: str) -> BidProject:

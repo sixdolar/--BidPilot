@@ -723,11 +723,13 @@
       `<div class="row wrap" style="margin:10px 0">
         <button class="btn" id="bid-check">资质自查</button>
         <button class="btn primary" id="bid-drafts">生成应答草稿</button>
+        <button class="btn" id="bid-export">导出 Word</button>
         <span class="muted small" id="bid-task">${esc(bidTaskLine(check, draft))}</span>
       </div>` + checkChips +
       (s.truncated ? '<p class="small muted">文档较长，本次只解析了前 24000 字。</p>' : "");
     $("#bid-check").addEventListener("click", () => startBidTask("check"));
     $("#bid-drafts").addEventListener("click", () => startBidTask("drafts"));
+    $("#bid-export").addEventListener("click", () => exportBidDocx());
 
     if (!p.requirements.length) {
       $("#bid-reqs").innerHTML = p.status === "extracting" ? '<p class="muted small">正在抽取要求清单…</p>' : '<p class="muted small">暂无要求条目</p>';
@@ -760,6 +762,29 @@
       const res = await api("/bid/projects/" + state.currentBid + "/" + kind, { method: "POST" });
       toast(res.message || "已提交后台任务");
       pollBidProject(state.currentBid, kind);
+    } catch (err) { toast(err.message); }
+  }
+
+  async function exportBidDocx() {
+    if (!state.currentBid) return;
+    try {
+      const res = await fetch(API + "/bid/projects/" + state.currentBid + "/export", {
+        headers: { Authorization: "Bearer " + state.token },
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error((data.error && data.error.message) || "导出失败");
+      }
+      const disposition = res.headers.get("content-disposition") || "";
+      const match = /filename\*=UTF-8''([^;]+)/.exec(disposition);
+      const filename = match ? decodeURIComponent(match[1]) : "投标应答底稿.docx";
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast("已导出 Word 底稿");
     } catch (err) { toast(err.message); }
   }
 

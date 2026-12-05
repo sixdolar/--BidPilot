@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import time
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import pytest
+from docx import Document
 from fastapi.testclient import TestClient
 
 from app.core.bid.check import is_expired, match_score, merge_llm, rule_check
+from app.core.bid.export import DOCX_MIME, build_tender_docx
 
 QUALS: list[dict[str, Any]] = [
     {
@@ -300,3 +303,110 @@ def test_other_tenant_cannot_start_tasks(
     for action in ("check", "drafts"):
         response = client.post(f"{api_prefix}/bid/projects/{project['id']}/{action}", headers=other)
         assert response.status_code == 404, response.text
+
+
+def test_export_returns_docx(
+    client: TestClient,
+    api_prefix: str,
+    owner_headers: dict[str, str],
+    fake_extraction: None,
+    fake_check: None,
+    fake_draft: None,
+) -> None:
+    project = _create_project(client, api_prefix, owner_headers)
+    _wait_state(client, api_prefix, owner_headers, project["id"], "status")
+    assert client.post(f"{api_prefix}/bid/projects/{project['id']}/check", headers=owner_headers).status_code == 202
+    _wait_state(client, api_prefix, owner_headers, project["id"], "check")
+    assert client.post(f"{api_prefix}/bid/projects/{project['id']}/drafts", headers=owner_headers).status_code == 202
+    _wait_state(client, api_prefix, owner_headers, project["id"], "draft")
+
+    response = client.get(f"{api_prefix}/bid/projects/{project['id']}/export", headers=owner_headers)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith(DOCX_MIME)
+    assert "attachment" in response.headers["content-disposition"]
+    assert response.content[:2] == b"PK"
+    assert len(response.content) > 5000
+
+    document = Document(io.BytesIO(response.content))
+    text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    assert "投标应答文件" in text
+    assert "废标风险清单" in text
+    assert "待补充材料清单" in text
+
+
+def test_export_returns_409_while_extracting(
+    client: TestClient, api_prefix: str, owner_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def slow(settings: Any, text: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        await asyncio.sleep(0.6)
+        return dict(SUMMARY), [dict(item) for item in ITEMS]
+
+    monkeypatch.setattr("app.core.bid.service.extract_requirements", slow)
+    project = _create_project(client, api_prefix, owner_headers)
+    response = client.get(f"{api_prefix}/bid/projects/{project['id']}/export", headers=owner_headers)
+    assert response.status_code == 409
+    _wait_state(client, api_prefix, owner_headers, project["id"], "status")
+
+
+def test_build_tender_docx_collects_todos() -> None:
+    from types import SimpleNamespace
+
+    project = SimpleNamespace(
+        name="测试项目",
+        filename="tender.docx",
+        summary={
+            "buyer": "某局",
+            "budget": "100 万元",
+            "deadline": "2026-12-31",
+            "check": {"counts": {"satisfied": 1, "missing": 1, "uncertain": 0, "manual": 1}},
+        },
+    )
+    requirements = [
+        SimpleNamespace(
+            id="r1",
+            category="qualification",
+            title="营业执照",
+            detail="提供营业执照副本。",
+            score=None,
+        ),
+        SimpleNamespace(
+            id="r2",
+            category="disqualification",
+            title="未密封即废标",
+            detail="未密封的投标文件将被否决。",
+            score=None,
+        ),
+        SimpleNamespace(
+            id="r3",
+            category="scoring",
+            title="同类业绩",
+            detail="每提供一个得 2 分。",
+            score=2,
+        ),
+    ]
+    checks = {
+        "r1": SimpleNamespace(
+            status="missing",
+            reason="资质库中没有营业执照",
+            matched_name="",
+            draft="我方理解该要求。\n\n待补充：营业执照副本扫描件。",
+        ),
+        "r2": SimpleNamespace(status="manual", reason="程序性条款", matched_name="", draft=""),
+        "r3": SimpleNamespace(status="uncertain", reason="业绩需核对", matched_name="", draft=""),
+    }
+
+    payload = build_tender_docx(
+        project=project,
+        requirements=requirements,
+        checks=checks,
+        tenant_name="示例企业",
+        generated_at=datetime(2026, 12, 5, 9, 30),
+    )
+    assert payload[:2] == b"PK"
+    document = Document(io.BytesIO(payload))
+    text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+    assert "测试项目 投标应答文件" in text
+    assert "营业执照副本扫描件" in text
+    table_text = "\n".join(cell.text for table in document.tables for row in table.rows for cell in row.cells)
+    assert "未密封即废标" in table_text
+    assert "营业执照副本扫描件" in table_text
