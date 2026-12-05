@@ -30,18 +30,22 @@ def _database_url(tmp_path_factory: pytest.TempPathFactory) -> str:
 
 @pytest.fixture(scope="session", autouse=True)
 def _ignore_dotenv() -> Iterator[None]:
-    """测试不读仓库根的 .env。
+    """测试不读仓库根的 .env，也不继承 CI/本机导出的应用环境变量。
 
     否则"本机连了 PG/Redis"会悄悄改变单元测试的默认配置（例如
-    `Settings(redis_url="")` 被 .env 里的 REDIS_URL 覆盖），出现"CI 绿、本机红"。
+    `Settings(redis_url="")` 被 .env 或 `REDIS_URL` 覆盖），出现"CI 红、本机绿"。
+    `TEST_DATABASE_URL` 是显式开关，保留它。
     """
-    original = dict(Settings.model_config)
+    original_config = dict(Settings.model_config)
     Settings.model_config["env_file"] = None
+    leaked = ("DATABASE_URL", "REDIS_URL", "RATE_LIMIT_BACKEND", "AUTO_CREATE_TABLES", "ENVIRONMENT")
+    saved = {key: os.environ.pop(key) for key in leaked if key in os.environ}
     try:
         yield
     finally:
         Settings.model_config.clear()
-        Settings.model_config.update(original)
+        Settings.model_config.update(original_config)
+        os.environ.update(saved)
 
 
 @pytest.fixture(scope="session")
