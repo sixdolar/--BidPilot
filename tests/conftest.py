@@ -28,6 +28,22 @@ def _database_url(tmp_path_factory: pytest.TempPathFactory) -> str:
     return f"sqlite+aiosqlite:///{db_path.as_posix()}"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _ignore_dotenv() -> Iterator[None]:
+    """测试不读仓库根的 .env。
+
+    否则"本机连了 PG/Redis"会悄悄改变单元测试的默认配置（例如
+    `Settings(redis_url="")` 被 .env 里的 REDIS_URL 覆盖），出现"CI 绿、本机红"。
+    """
+    original = dict(Settings.model_config)
+    Settings.model_config["env_file"] = None
+    try:
+        yield
+    finally:
+        Settings.model_config.clear()
+        Settings.model_config.update(original)
+
+
 @pytest.fixture(scope="session")
 def client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
     database_url = _database_url(tmp_path_factory)

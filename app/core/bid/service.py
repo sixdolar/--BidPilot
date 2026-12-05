@@ -59,7 +59,6 @@ async def analyze_project(
             return
         await session.execute(delete(BidRequirement).where(BidRequirement.project_id == project_id))
         session.add_all([BidRequirement(project_id=project_id, **item) for item in requirements])
-        project.status = "ready"
         project.summary = summary
         project.error = ""
         project.updated_at = utcnow()
@@ -75,7 +74,17 @@ async def analyze_project(
         )
         await session.commit()
 
+    # 规则抽取完成后再置 ready：前端看到"已解析"时，要求清单与合规规则都已就绪，
+    # 避免轮询方拿到 ready 却读到 0 条规则（测试里就因此偶发失败过）。
     await _extract_rules_for(db, settings, project_id, user_id=user_id, ip=ip)
+
+    async with db.session() as session:
+        project = await session.get(BidProject, project_id)
+        if project is None or project.status != "extracting":
+            return
+        project.status = "ready"
+        project.updated_at = utcnow()
+        await session.commit()
 
 
 async def _extract_rules_for(db: Database, settings: Settings, project_id: str, *, user_id: str, ip: str) -> None:

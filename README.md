@@ -272,6 +272,8 @@ docker compose up -d --build        # postgres + redis + agent，entrypoint 自�
 
 不用容器也可以：`alembic upgrade head && uvicorn app.main:app --workers 2`（详见 [部署手册](docs/learning/03-部署上线手册.md)）。
 
+已在真实环境验证（PG17 + Redis 7，局域网虚拟机）：`alembic upgrade head` 建 13 张表、`downgrade base → upgrade head` 可重复、用真实 PG 跑 `pytest` 68 passed、`/readyz` 显示 `database: ok` 与 `rate_limiter: redis`、Redis 中出现 `ratelimit:chat:<user>:<窗口>` 计数键，全链路（解析 25 条 → 规则 5 条 → 自查 → 草稿 9 条 → 合规 4 通过 1 不通过 → 导出 42.6 KB）通过。验证明细与踩坑见 [部署手册 4.5](docs/learning/03-部署上线手册.md)。
+
 ## 已知限制与路线图
 
 - 迁移只维护了一条初始 revision；后续模型变更需要 `alembic revision --autogenerate` 并人工 review
