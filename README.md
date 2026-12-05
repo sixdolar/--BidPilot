@@ -1,5 +1,7 @@
 # 标航 BidPilot · 投标应答助手
 
+[![CI](https://github.com/sixdolar/--BidPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/sixdolar/--BidPilot/actions/workflows/ci.yml)
+
 标航（BidPilot）是给投标团队用的 AI 应答助手：上传招标文件，自动抽取资格条件、评分办法与废标条款，逐条生成带引用的应答草稿，并检查漏项与风险——目标是**少废标、省时间、把老投标人的经验沉淀下来**。
 
 底座是一个 **FastAPI + LangGraph + OpenAI 兼容模型** 的企业级 Agent 平台：多租户隔离、RBAC 权限、工具调用、知识库 RAG、审计日志、可观测指标，外加一个开箱即用的 Web 控制台。
