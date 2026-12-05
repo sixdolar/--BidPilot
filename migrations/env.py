@@ -1,4 +1,7 @@
-"""Alembic 环境：直接读应用配置的 DATABASE_URL，SQLite 用 batch 模式兼容 ALTER。
+"""Alembic 环境：优先用 MIGRATION_DATABASE_URL（owner 账号），否则用应用 DATABASE_URL。
+
+SQLite 用 batch 模式兼容 ALTER。生产上应用账号只有 DML 权限，DDL 交给 owner：
+    MIGRATION_DATABASE_URL=postgresql+asyncpg://owner:...@host/db alembic upgrade head
 
 用法：
     alembic upgrade head            # 应用到最新
@@ -8,7 +11,9 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from logging.config import fileConfig
+from urllib.parse import urlsplit
 
 from alembic import context
 from sqlalchemy import pool
@@ -23,10 +28,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+url = os.environ.get("MIGRATION_DATABASE_URL") or settings.database_url
+config.set_main_option("sqlalchemy.url", url)
 target_metadata = Base.metadata
 
-IS_SQLITE = settings.database_backend == "sqlite"
+IS_SQLITE = urlsplit(url).scheme.startswith("sqlite")
 
 
 def _configure(**kwargs: object) -> None:

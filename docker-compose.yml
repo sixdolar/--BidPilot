@@ -38,6 +38,8 @@ services:
       RATE_LIMIT_BACKEND: redis
       # 生产由 entrypoint 跑迁移，应用本身不再 create_all
       AUTO_CREATE_TABLES: "false"
+      # 若应用账号只有 DML 权限，取消下一行注释并填 owner 连接串（迁移专用）
+      # MIGRATION_DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-bidpilot}@postgres:5432/bidpilot
     ports:
       - "8088:8088"
     volumes:

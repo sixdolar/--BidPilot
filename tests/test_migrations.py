@@ -48,3 +48,16 @@ def test_downgrade_then_upgrade_is_repeatable(alembic_config: Config) -> None:
     command.upgrade(alembic_config, "head")
     command.downgrade(alembic_config, "base")
     command.upgrade(alembic_config, "head")
+
+
+def test_migration_url_env_overrides_app_database_url(
+    alembic_config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """应用账号只有 DML 权限时，迁移用 MIGRATION_DATABASE_URL 指向 owner 库。"""
+    owner_db = tmp_path / "owner.db"
+    monkeypatch.setenv("MIGRATION_DATABASE_URL", f"sqlite+aiosqlite:///{owner_db.as_posix()}")
+
+    command.upgrade(alembic_config, "head")
+
+    assert owner_db.exists(), "迁移应写到 MIGRATION_DATABASE_URL 指向的库"
+    assert not (tmp_path / "migrated.db").exists(), "应用库不应被创建"

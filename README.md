@@ -135,7 +135,7 @@ SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（
 ## 验证
 
 ```bash
-pytest                                    # 68 项测试（接口 + 标书规则 + 评测指标 + 限流/迁移，SQLite 与 PostgreSQL 双跑）
+pytest                                    # 69 项测试（接口 + 标书规则 + 评测指标 + 限流/迁移，SQLite 与 PostgreSQL 双跑）
 ruff check app tests scripts              # 静态检查
 python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
 python scripts/load_test.py --total 200 --concurrency 20        # 并发压测（输出 p50/p95/p99）
@@ -263,7 +263,7 @@ docker compose up -d --build        # postgres + redis + agent，entrypoint 自�
 
 - **数据库**：默认 PostgreSQL 17（`DATABASE_URL=postgresql+asyncpg://...`），连接池 `DB_POOL_SIZE`/`DB_MAX_OVERFLOW`；schema 由 Alembic 管理，`ENVIRONMENT=prod` 下不会自动建表
 - **迁移**：容器启动时 `scripts/docker-entrypoint.sh` 先跑 `alembic upgrade head` 再启动应用；迁移失败会直接退出，避免"表结构不对但服务还在跑"
-- **最小权限**：应用用只有 DML 权限的账号（如 `bidpilot`），迁移用 owner 执行；`AUTO_CREATE_TABLES=false` 时应用连建表都会失败，这是预期。建账号与授权的 SQL 见 [03-部署上线手册 4.6](docs/learning/03-部署上线手册.md)
+- **最小权限**：应用用只有 DML 权限的账号（如 `bidpilot`），迁移用 owner 执行；`AUTO_CREATE_TABLES=false` 时应用连建表都会失败，这是预期。迁移时设置 `MIGRATION_DATABASE_URL` 指向 owner 账号即可，建账号与授权的 SQL 见 [03-部署上线手册 4.6](docs/learning/03-部署上线手册.md)
 - **限流**：`REDIS_URL` 存在时自动用 Redis 固定窗口，多副本共享计数；Redis 故障时自动降级为进程内限流并打一条告警，`/readyz` 会标记 `rate_limiter: redis (degraded)`
 - 由网关/Ingress 终止 TLS；`SECRET_KEY` 使用 32 字节以上随机值，`ENVIRONMENT=prod` 会拒绝默认密钥与 `CORS_ORIGINS=*`
 - 会话与消息已全部落库，服务本身无状态，可直接水平扩容
@@ -273,7 +273,7 @@ docker compose up -d --build        # postgres + redis + agent，entrypoint 自�
 
 不用容器也可以：`alembic upgrade head && uvicorn app.main:app --workers 2`（详见 [部署手册](docs/learning/03-部署上线手册.md)）。
 
-已在真实环境验证（PG17 + Redis 7，局域网虚拟机）：`alembic upgrade head` 建 13 张表、`downgrade base → upgrade head` 可重复、用真实 PG 跑 `pytest` 68 passed、`/readyz` 显示 `database: ok` 与 `rate_limiter: redis`、Redis 中出现 `ratelimit:chat:<user>:<窗口>` 计数键，全链路（解析 25 条 → 规则 5 条 → 自查 → 草稿 9 条 → 合规 4 通过 1 不通过 → 导出 42.6 KB）通过。验证明细与踩坑见 [部署手册 4.5](docs/learning/03-部署上线手册.md)。
+已在真实环境验证（PG17 + Redis 7，局域网虚拟机）：`alembic upgrade head` 建 13 张表、`downgrade base → upgrade head` 可重复、用真实 PG 跑 `pytest` 69 passed、`/readyz` 显示 `database: ok` 与 `rate_limiter: redis`、Redis 中出现 `ratelimit:chat:<user>:<窗口>` 计数键，全链路（解析 25 条 → 规则 5 条 → 自查 → 草稿 9 条 → 合规 4 通过 1 不通过 → 导出 42.6 KB）通过。验证明细与踩坑见 [部署手册 4.5](docs/learning/03-部署上线手册.md)。
 
 ## 已知限制与路线图
 
@@ -289,4 +289,5 @@ docker compose up -d --build        # postgres + redis + agent，entrypoint 自�
 ## 许可
 
 内部示例项目，按需取用。
+
 
