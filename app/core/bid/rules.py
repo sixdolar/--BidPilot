@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -29,6 +30,38 @@ from app.core.bid.extract import BidExtractionError, parse_model_output
 logger = logging.getLogger(__name__)
 
 RULE_STATUS_LABELS: dict[str, str] = {"pass": "通过", "fail": "不通过", "unknown": "待填写"}
+
+# 规则只会藏在带这些词的条目里；把候选收敛到 24 条，避免真实标书几十条要求时提示词过长、
+# 模型把注意力摊薄到无关条款上。
+_RULE_HINTS = (
+    "限价",
+    "预算",
+    "报价",
+    "投标有效期",
+    "有效期",
+    "工期",
+    "供货期",
+    "服务期",
+    "交货期",
+    "交付期限",
+    "质保",
+    "保修",
+    "维护期",
+    "保证金",
+)
+MAX_RULE_CANDIDATES = 24
+
+
+def _rule_candidates(requirements: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    hits = [
+        item
+        for item in requirements
+        if any(hint in f"{item.get('title') or ''}{item.get('detail') or ''}" for hint in _RULE_HINTS)
+    ]
+    # 废标条款优先：漏掉一条可能直接出局，其他类别按原顺序补齐。
+    hits.sort(key=lambda item: 0 if item.get("category") == "disqualification" else 1)
+    return hits[:MAX_RULE_CANDIDATES]
+
 
 _OPERATOR_SYMBOLS = {"<=": "≤", ">=": "≥", "==": "="}
 
@@ -60,7 +93,9 @@ JSON 结构：
 2. 金额一律换算成"元"（例如 486 万元输出 4860000）；
 3. operator 只能取 "<="、">="、"=="：上限类用 <=，下限类用 >=；
 4. 一个要求最多对应一条规则；同一条要求有多种约束时，只保留最关键的数值；
-5. 最多 20 条，按原文顺序输出。
+5. 最多 20 条，按原文顺序输出；
+6. duration_days 统一换算成"天"：原文写"1 年"按 365 天、"6 个月"按 180 天、"两年"按 730 天；
+   warranty_years 保留"年"为单位（"3 年"输出 3，"24 个月"输出 2）。
 """
 
 
@@ -133,6 +168,7 @@ async def extract_rules(settings: Settings, requirements: list[dict[str, Any]]) 
     if not settings.llm_configured or not requirements:
         return []
     known_ids = {str(item["id"]) for item in requirements}
+    candidates = _rule_candidates(requirements)
     compact = [
         {
             "id": item["id"],
@@ -140,7 +176,7 @@ async def extract_rules(settings: Settings, requirements: list[dict[str, Any]]) 
             "title": item.get("title"),
             "detail": str(item.get("detail") or "")[:300],
         }
-        for item in requirements
+        for item in candidates
     ]
     prompt = json.dumps(compact, ensure_ascii=False)
     model = build_chat_model(settings, streaming=False, temperature=0.0)
@@ -154,7 +190,119 @@ async def extract_rules(settings: Settings, requirements: list[dict[str, Any]]) 
         raw = "".join(str(part.get("text", "")) for part in raw if isinstance(part, dict))
     elif not isinstance(raw, str):
         raw = str(raw)
-    return normalize_rules(parse_model_output(raw), known_ids)
+    rules = normalize_rules(parse_model_output(raw), known_ids)
+    return _merge_inferred(rules, infer_rules(candidates, known_ids))
+
+
+_AMOUNT_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(万元|万|元)")
+_DAYS_RE = re.compile(r"([0-9]+)\s*(?:个)?(?:日历天|天|日)")
+_YEARS_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*年")
+_MONTHS_RE = re.compile(r"([0-9]+)\s*个月")
+
+
+def _first_number(pattern: re.Pattern[str], text: str) -> float | None:
+    match = pattern.search(text)
+    if match is None:
+        return None
+    try:
+        return float(match.group(1))
+    except (TypeError, ValueError):
+        return None
+
+
+def _duration_days(text: str) -> float | None:
+    days = _first_number(_DAYS_RE, text)
+    if days is not None:
+        return days
+    years = _first_number(_YEARS_RE, text)
+    if years is not None:
+        return years * 365
+    months = _first_number(_MONTHS_RE, text)
+    if months is not None:
+        return months * 30
+    return None
+
+
+def _years_value(text: str) -> float | None:
+    years = _first_number(_YEARS_RE, text)
+    if years is not None:
+        return years
+    months = _first_number(_MONTHS_RE, text)
+    if months is not None:
+        return round(months / 12, 2)
+    return None
+
+
+def _money_yuan(text: str) -> float | None:
+    match = _AMOUNT_RE.search(text)
+    if match is not None:
+        value = float(match.group(1))
+        return value * 10_000 if "万" in match.group(2) else value
+    if "元" in text:
+        plain = _first_number(re.compile(r"([0-9]+(?:\.[0-9]+)?)"), text)
+        return plain
+    return None
+
+
+def infer_rules(candidates: list[dict[str, Any]], known_ids: set[str]) -> list[dict[str, Any]]:
+    """模型漏抽时的确定性兜底：用正则从候选条目里读数值，保证五类关键约束不丢。
+
+    模型对"服务期为合同签订后1年"这类换算题不稳定（同一提示词多次运行结果不同），
+    这里只兜底模型没给出的类型，冲突时仍以模型为准。
+    """
+    hints: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
+        ("price_limit", ("最高限价", "预算金额", "采购预算", "招标控制价", "预算"), "<=", "元"),
+        ("duration_days", ("工期", "服务期", "供货期", "交货期", "交付期限"), "<=", "天"),
+        ("validity_days", ("投标有效期", "有效期"), ">=", "天"),
+        ("warranty_years", ("质保期", "质保", "保修期", "维护期"), ">=", "年"),
+        ("deposit_amount", ("投标保证金", "保证金"), ">=", "元"),
+    )
+    extractors = {
+        "price_limit": _money_yuan,
+        "duration_days": _duration_days,
+        "validity_days": _duration_days,
+        "warranty_years": _years_value,
+        "deposit_amount": _money_yuan,
+    }
+    found: list[dict[str, Any]] = []
+    for kind, words, operator, unit in hints:
+        extractor = extractors[kind]
+        for item in candidates:
+            requirement_id = str(item.get("id") or "")
+            if requirement_id not in known_ids:
+                continue
+            text = f"{item.get('title') or ''} {item.get('detail') or ''}"
+            if not any(word in text for word in words):
+                continue
+            if kind == "warranty_years" and ("到货" in text or "效期不低于" in text):
+                # "质保期（到货有效期）12 个月"说的是试剂货架期，不是质保承诺。
+                continue
+            number = extractor(text)
+            if number is None or number <= 0:
+                continue
+            found.append(
+                {
+                    "requirement_id": requirement_id,
+                    "kind": kind,
+                    "operator": operator,
+                    "value": round(number, 2),
+                    "unit": unit,
+                    "quote": text.strip()[:300],
+                }
+            )
+            break
+    return found
+
+
+def _merge_inferred(rules: list[dict[str, Any]], inferred: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    kinds = {rule["kind"] for rule in rules}
+    merged = list(rules)
+    for rule in inferred:
+        if rule["kind"] in kinds:
+            continue
+        merged.append(rule)
+        kinds.add(rule["kind"])
+    return merged
 
 
 def clean_facts(payload: dict[str, Any]) -> dict[str, float]:

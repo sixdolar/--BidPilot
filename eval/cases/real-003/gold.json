@@ -1,0 +1,92 @@
+{
+  "title": "郑州市公安局中原分局物业服务项目",
+  "source": "公开招标文件（郑州市公共资源交易中心）",
+  "requirements": [
+    {
+      "label": "满足政府采购法第二十二条规定",
+      "category": "qualification",
+      "must_contain": [
+        "政府采购法",
+        "第二十二条"
+      ]
+    },
+    {
+      "label": "本项目不接受联合体投标",
+      "category": "qualification",
+      "must_contain": [
+        "不接受联合体投标"
+      ]
+    },
+    {
+      "label": "投标有效期自开标之日起 90 日历天",
+      "category": "disqualification",
+      "must_contain": [
+        "投标有效期",
+        "90日历天"
+      ]
+    },
+    {
+      "label": "综合评分法",
+      "category": "scoring",
+      "must_contain": [
+        "综合评分法"
+      ]
+    },
+    {
+      "label": "服务期限一年",
+      "category": "other",
+      "must_contain": [
+        "服务期限",
+        "一年"
+      ]
+    },
+    {
+      "label": "投标报价超出投标限价或采购预算",
+      "category": "disqualification",
+      "must_contain": [
+        "投标报价超出招标文件规定的投标限价"
+      ]
+    },
+    {
+      "label": "投标文件未按要求签署盖章",
+      "category": "disqualification",
+      "must_contain": [
+        "签章"
+      ]
+    },
+    {
+      "label": "投标文件提交截止时间",
+      "category": "format",
+      "must_contain": [
+        "投标截止时间"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "kind": "price_limit",
+      "value": 1323846.72,
+      "operator": "<="
+    },
+    {
+      "kind": "validity_days",
+      "value": 90,
+      "operator": ">="
+    },
+    {
+      "kind": "duration_days",
+      "value": 365,
+      "operator": "<="
+    }
+  ],
+  "facts": {
+    "price_wan": 140,
+    "validity_days": 90,
+    "duration_days": 365
+  },
+  "compliance": {
+    "price_limit": "fail",
+    "validity_days": "pass",
+    "duration_days": "pass"
+  }
+}

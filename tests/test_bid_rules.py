@@ -11,7 +11,15 @@ import pytest
 from docx import Document
 from fastapi.testclient import TestClient
 
-from app.core.bid.rules import clean_facts, compliance_counts, evaluate_rules, normalize_rules
+from app.core.bid.rules import (
+    MAX_RULE_CANDIDATES,
+    _rule_candidates,
+    clean_facts,
+    compliance_counts,
+    evaluate_rules,
+    infer_rules,
+    normalize_rules,
+)
 
 KNOWN_IDS = {"r-price", "r-validity", "r-duration", "r-warranty", "r-deposit"}
 
@@ -79,6 +87,40 @@ def test_normalize_rules_dedupes_same_constraint_across_requirements() -> None:
     assert len(rules) == 1
     assert rules[0]["value"] == 50_000
     assert rules[0]["requirement_id"] == "r-deposit"
+
+
+def test_rule_candidates_filter_and_prioritize() -> None:
+    items = [{"id": f"r{i}", "category": "other", "title": f"工期要求 {i}", "detail": "响应即可"} for i in range(5)]
+    items.append({"id": "r-price", "category": "format", "title": "最高限价", "detail": "486 万元"})
+    items.append({"id": "r-deposit", "category": "disqualification", "title": "未提交保证金", "detail": "废标"})
+    candidates = _rule_candidates(items)
+    ids = [item["id"] for item in candidates]
+    assert ids[0] == "r-deposit"  # 废标优先
+    assert "r-price" in ids
+    # 不带数值线索的条目不会进入候选，避免真实标书几十条要求把提示词撑满。
+    assert _rule_candidates([{"id": "r-x", "category": "other", "title": "服务方案", "detail": "提供方案"}]) == []
+
+
+def test_rule_candidates_are_capped() -> None:
+    many = [{"id": f"r{i}", "category": "other", "title": f"工期要求 {i}", "detail": "响应即可"} for i in range(30)]
+    assert len(_rule_candidates(many)) == MAX_RULE_CANDIDATES
+
+
+def test_infer_rules_reads_numbers_when_model_misses() -> None:
+    items = [
+        {"id": "r-price", "category": "other", "title": "预算金额", "detail": "预算金额（元）：870000"},
+        {"id": "r-duration", "category": "other", "title": "服务期", "detail": "服务期为合同签订后1年"},
+        {"id": "r-warranty", "category": "other", "title": "质保期", "detail": "质保期 24 个月"},
+        {"id": "r-deposit", "category": "format", "title": "投标保证金", "detail": "投标保证金 5 万元"},
+    ]
+    by_kind = {rule["kind"]: rule for rule in infer_rules(items, {"r-price", "r-duration", "r-warranty", "r-deposit"})}
+
+    assert by_kind["price_limit"]["value"] == 870000
+    assert by_kind["duration_days"]["value"] == 365
+    assert by_kind["warranty_years"]["value"] == 2
+    assert by_kind["deposit_amount"]["value"] == 50000
+    # 未知 id 的条目不会被兜底规则引用，避免外键写入失败。
+    assert infer_rules(items, {"r-price"})[0]["requirement_id"] == "r-price"
 
 
 def test_evaluate_rules_is_deterministic_and_sorted() -> None:

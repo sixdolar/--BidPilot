@@ -1,4 +1,4 @@
-# 架构设计
+﻿# 架构设计
 
 ## 1. 设计目标
 
@@ -152,6 +152,7 @@ PUT /bid/projects/{id}/facts  {price_wan, duration_days, validity_days, warranty
 ```text
 eval/cases/<case>/{tender.txt|pdf|docx, gold.json}
   → scripts/eval_bid.py 逐条调用 extract_requirements / extract_rules（temperature=0）
+  → 文本选择：select_relevant_text 按章节打分（真实标书 4–8 万字符，必须选章而不是截头）
   → evaluation.py：关键词全覆盖匹配 + 覆盖式精确率 + kind/数值容差规则匹配
   → 合规判定：用 gold facts 跑 evaluate_rules，与人工标注状态逐项比对
   → eval/reports/latest.{json,md}：总分、分用例、漏抽/误抽、分类偏差、判定偏差
@@ -159,7 +160,7 @@ eval/cases/<case>/{tender.txt|pdf|docx, gold.json}
 
 指标只回答"变好还是变差"，所以匹配用确定性关键词而非 LLM 打分——否则同一份输出两次评测分数不同，改动无法归因。取舍是：同义改写会判漏、粒度合并会让"精确率"看起来偏高，这些都写在 `eval/README.md` 里，避免把评测做成自我安慰。
 
-评测集当前是 3 份合成标书（共 60 条标注）；真实标书需要按同一目录约定补充，报告不会替你发现"扫描件根本没抽出文字"这类问题。
+当前 6 个用例：3 份合成（60 条标注）+ 3 份政府采购公开招标文件（31 条关键条款标注，来自杭州/亳州/郑州，字符数 24k–52k）。真实用例只标"关键条款子集"，所以精确率只作趋势参考，主指标是废标召回与规则召回（当前均 100%）。真实数据跑出来的三个问题都改在了产品里：头部截断丢评标办法 → 章节选择；公告章节被丢导致看不到预算 → 强制保留公告/前附表/预算条款；模型对"服务期 1 年"换算不稳定 → 规则正则兜底（`infer_rules`，只补模型没给出的类型）。
 
 ### 3.9 生产化底座：PostgreSQL / Alembic / Redis / CI
 
@@ -245,4 +246,5 @@ SQLite 连接建立时执行 `PRAGMA foreign_keys=ON / journal_mode=WAL / busy_t
 - **迁移只有一条初始 revision**：后续模型变更要 `alembic revision --autogenerate` 后人工 review；SQLite 下 ALTER 走 batch 模式，复杂变更仍建议在 PostgreSQL 上验证。
 - **SSE 断线重连**：未实现 `Last-Event-ID` 续传，刷新后从消息表恢复历史。
 - **控制台为单文件纯文本渲染**：回答按纯文本展示（未接 Markdown），会话列表分页/搜索、刷新令牌与 SSO 尚未实现；作为"开箱即用"的运维与联调界面，生产可替换为独立前端。
+
 

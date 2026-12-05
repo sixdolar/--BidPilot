@@ -1,0 +1,132 @@
+{
+  "title": "杭州国际旅行卫生保健中心 2026 年试剂耗材供货服务",
+  "source": "公开招标文件（浙江省成套招标代理有限公司，CTZB-2026040051）",
+  "requirements": [
+    {
+      "label": "满足政府采购法第二十二条规定",
+      "category": "qualification",
+      "must_contain": [
+        "政府采购法",
+        "第二十二条"
+      ]
+    },
+    {
+      "label": "未被列入失信被执行人等名单",
+      "category": "qualification",
+      "must_contain": [
+        "失信被执行人",
+        "重大税收违法"
+      ]
+    },
+    {
+      "label": "不接受联合体投标",
+      "category": "qualification",
+      "must_contain": [
+        "不接受联合体投标"
+      ]
+    },
+    {
+      "label": "不允许转包、违法分包",
+      "category": "qualification",
+      "must_contain": [
+        "不允许转包"
+      ]
+    },
+    {
+      "label": "综合评分法，满分 100 分（商务技术 80、报价 20）",
+      "category": "scoring",
+      "must_contain": [
+        "综合评分法",
+        "商务技术80分"
+      ]
+    },
+    {
+      "label": "报价分 20 分",
+      "category": "scoring",
+      "must_contain": [
+        "报价20分"
+      ]
+    },
+    {
+      "label": "不收取投标保证金",
+      "category": "format",
+      "must_contain": [
+        "不收取投标保证金"
+      ]
+    },
+    {
+      "label": "不收取履约保证金",
+      "category": "format",
+      "must_contain": [
+        "不收取履约保证金"
+      ]
+    },
+    {
+      "label": "投标文件递交截止 2026-04-24 09:30",
+      "category": "format",
+      "must_contain": [
+        "2026年04月24日",
+        "09:30"
+      ]
+    },
+    {
+      "label": "投标文件有效期自投标截止起 90 天，否则投标无效",
+      "category": "disqualification",
+      "must_contain": [
+        "投标文件有效期",
+        "90天",
+        "投标无效"
+      ]
+    },
+    {
+      "label": "报价涵盖范围不符合规定即投标无效",
+      "category": "disqualification",
+      "must_contain": [
+        "投标报价涵盖范围",
+        "投标无效"
+      ]
+    },
+    {
+      "label": "不满足实质性要求条款的投标无效",
+      "category": "disqualification",
+      "must_contain": [
+        "实质性要求条款",
+        "投标无效"
+      ]
+    },
+    {
+      "label": "服务期为合同签订后 1 年，最多延长 1 年",
+      "category": "other",
+      "must_contain": [
+        "服务期为合同签订后1年"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "kind": "price_limit",
+      "value": 870000,
+      "operator": "<="
+    },
+    {
+      "kind": "validity_days",
+      "value": 90,
+      "operator": ">="
+    },
+    {
+      "kind": "duration_days",
+      "value": 365,
+      "operator": "<="
+    }
+  ],
+  "facts": {
+    "price_wan": 90,
+    "validity_days": 90,
+    "duration_days": 365
+  },
+  "compliance": {
+    "price_limit": "fail",
+    "validity_days": "pass",
+    "duration_days": "pass"
+  }
+}
