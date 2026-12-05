@@ -147,6 +147,20 @@ PUT /bid/projects/{id}/facts  {price_wan, duration_days, validity_days, warranty
 
 合规结果同时进入导出文档的第 3 节，未填写投标信息时导出会明确写"无法判定，请在控制台补充"。
 
+### 3.8 离线评测
+
+```text
+eval/cases/<case>/{tender.txt|pdf|docx, gold.json}
+  → scripts/eval_bid.py 逐条调用 extract_requirements / extract_rules（temperature=0）
+  → evaluation.py：关键词全覆盖匹配 + 覆盖式精确率 + kind/数值容差规则匹配
+  → 合规判定：用 gold facts 跑 evaluate_rules，与人工标注状态逐项比对
+  → eval/reports/latest.{json,md}：总分、分用例、漏抽/误抽、分类偏差、判定偏差
+```
+
+指标只回答"变好还是变差"，所以匹配用确定性关键词而非 LLM 打分——否则同一份输出两次评测分数不同，改动无法归因。取舍是：同义改写会判漏、粒度合并会让"精确率"看起来偏高，这些都写在 `eval/README.md` 里，避免把评测做成自我安慰。
+
+评测集当前是 3 份合成标书（共 60 条标注）；真实标书需要按同一目录约定补充，报告不会替你发现"扫描件根本没抽出文字"这类问题。
+
 ## 4. 数据模型
 
 | 表 | 关键字段 | 关系 |

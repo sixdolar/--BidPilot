@@ -64,8 +64,21 @@ def test_normalize_rules_money_scale_heuristic() -> None:
         ]
     }
     values = [rule["value"] for rule in normalize_rules(payload, KNOWN_IDS)]
-    # 5 → 5 万元；486 → 486 万元；50000 已经是元，不能被误乘
-    assert values == [50_000, 4_860_000, 50_000]
+    # 5 → 5 万元；486 → 486 万元；第三条 50000 与第一条数值相同，按 (kind, value) 去重
+    assert values == [50_000, 4_860_000]
+
+
+def test_normalize_rules_dedupes_same_constraint_across_requirements() -> None:
+    payload = {
+        "rules": [
+            {"requirement_id": "r-deposit", "kind": "deposit_amount", "value": 5},
+            {"requirement_id": "r-format", "kind": "deposit_amount", "value": 50000},
+        ]
+    }
+    rules = normalize_rules(payload, KNOWN_IDS)
+    assert len(rules) == 1
+    assert rules[0]["value"] == 50_000
+    assert rules[0]["requirement_id"] == "r-deposit"
 
 
 def test_evaluate_rules_is_deterministic_and_sorted() -> None:

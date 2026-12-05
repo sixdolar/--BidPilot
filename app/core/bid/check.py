@@ -225,7 +225,7 @@ async def llm_check(
     qualifications: list[dict[str, Any]],
 ) -> dict[str, dict[str, Any]]:
     """一次调用批量判断；失败抛 BidExtractionError，由调用方回退到规则结果。"""
-    model = build_chat_model(settings, streaming=False)
+    model = build_chat_model(settings, streaming=False, temperature=0.0)
     try:
         response = await model.ainvoke(
             [
@@ -329,7 +329,7 @@ async def generate_draft(
     matched_name: str,
 ) -> str:
     """为一条评分项/资格条件生成应答草稿，带证据编号。"""
-    model = build_chat_model(settings, streaming=False)
+    model = build_chat_model(settings, streaming=False, temperature=0.0)
     prompt = (
         f"招标要求：{requirement.get('title')}\n"
         f"原文：{str(requirement.get('detail') or '')[:600]}\n\n"

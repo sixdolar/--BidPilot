@@ -1,0 +1,33 @@
+{
+  "title": "某区教育局智慧校园设备采购",
+  "source": "synthetic-seed-v1",
+  "requirements": [
+    {"label": "营业执照", "category": "qualification", "must_contain": ["营业执照"]},
+    {"label": "制造商授权书", "category": "qualification", "must_contain": ["授权书"]},
+    {"label": "3C 认证", "category": "qualification", "must_contain": ["3C"]},
+    {"label": "同类项目业绩", "category": "qualification", "must_contain": ["2 个", "智慧校园"]},
+    {"label": "价格分", "category": "scoring", "must_contain": ["价格", "40 分"]},
+    {"label": "技术参数响应", "category": "scoring", "must_contain": ["技术参数", "20 分"]},
+    {"label": "实施方案", "category": "scoring", "must_contain": ["实施方案", "10 分"]},
+    {"label": "售后服务", "category": "scoring", "must_contain": ["售后服务", "10 分"]},
+    {"label": "类似业绩", "category": "scoring", "must_contain": ["类似业绩", "10 分"]},
+    {"label": "企业资质", "category": "scoring", "must_contain": ["企业资质", "6 分"]},
+    {"label": "项目团队", "category": "scoring", "must_contain": ["项目团队", "4 分"]},
+    {"label": "密封签署盖章", "category": "disqualification", "must_contain": ["密封"]},
+    {"label": "报价超最高限价", "category": "disqualification", "must_contain": ["最高限价"]},
+    {"label": "技术参数负偏离", "category": "disqualification", "must_contain": ["负偏离"]},
+    {"label": "保证金", "category": "disqualification", "must_contain": ["保证金"]},
+    {"label": "交货期", "category": "disqualification", "must_contain": ["45 日历日"]},
+    {"label": "正副本份数", "category": "format", "must_contain": ["正本", "副本"]},
+    {"label": "质保期", "category": "other", "must_contain": ["3 年"]},
+    {"label": "投标截止时间", "category": "format", "must_contain": ["投标截止时间"]}
+  ],
+  "rules": [
+    {"kind": "price_limit", "value": 3200000},
+    {"kind": "duration_days", "value": 45},
+    {"kind": "warranty_years", "value": 3},
+    {"kind": "deposit_amount", "value": 10000}
+  ],
+  "facts": {"price_wan": 350, "duration_days": 60, "warranty_years": 3, "deposit_wan": 1},
+  "compliance": {"price_limit": "fail", "duration_days": "fail", "warranty_years": "pass", "deposit_amount": "pass"}
+}

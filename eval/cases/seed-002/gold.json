@@ -1,0 +1,33 @@
+{
+  "title": "某市人民医院信息系统运维服务",
+  "source": "synthetic-seed-v1",
+  "requirements": [
+    {"label": "营业执照", "category": "qualification", "must_contain": ["营业执照"]},
+    {"label": "ISO20000", "category": "qualification", "must_contain": ["ISO20000"]},
+    {"label": "ITSS 二级", "category": "qualification", "must_contain": ["ITSS"]},
+    {"label": "三级医院业绩", "category": "qualification", "must_contain": ["三级医院", "业绩"]},
+    {"label": "运维服务方案", "category": "scoring", "must_contain": ["运维服务方案", "20 分"]},
+    {"label": "应急响应方案", "category": "scoring", "must_contain": ["应急响应", "15 分"]},
+    {"label": "服务团队", "category": "scoring", "must_contain": ["服务团队", "10 分"]},
+    {"label": "价格分", "category": "scoring", "must_contain": ["价格", "30 分"]},
+    {"label": "类似业绩", "category": "scoring", "must_contain": ["类似业绩", "5 分"]},
+    {"label": "企业资质", "category": "scoring", "must_contain": ["企业资质", "10 分"]},
+    {"label": "体系认证", "category": "scoring", "must_contain": ["体系认证", "10 分"]},
+    {"label": "密封签署盖章", "category": "disqualification", "must_contain": ["密封"]},
+    {"label": "报价超最高限价", "category": "disqualification", "must_contain": ["最高限价"]},
+    {"label": "服务期不满足", "category": "disqualification", "must_contain": ["365"]},
+    {"label": "保证金", "category": "disqualification", "must_contain": ["保证金"]},
+    {"label": "服务期", "category": "other", "must_contain": ["服务期", "365"]},
+    {"label": "正副本份数", "category": "format", "must_contain": ["正本", "副本"]},
+    {"label": "质保期", "category": "other", "must_contain": ["1 年"]},
+    {"label": "投标截止时间", "category": "format", "must_contain": ["投标截止时间"]}
+  ],
+  "rules": [
+    {"kind": "price_limit", "value": 1800000},
+    {"kind": "duration_days", "value": 365},
+    {"kind": "warranty_years", "value": 1},
+    {"kind": "deposit_amount", "value": 20000}
+  ],
+  "facts": {"price_wan": 160, "duration_days": 365, "warranty_years": 1, "deposit_wan": 2},
+  "compliance": {"price_limit": "pass", "duration_days": "pass", "warranty_years": "pass", "deposit_amount": "pass"}
+}

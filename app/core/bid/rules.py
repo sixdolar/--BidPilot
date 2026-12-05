@@ -86,6 +86,7 @@ def normalize_rules(payload: dict[str, Any], known_ids: set[str]) -> list[dict[s
     items = items if isinstance(items, list) else []
     rules: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
+    seen_values: set[tuple[str, float]] = set()
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -105,9 +106,13 @@ def normalize_rules(payload: dict[str, Any], known_ids: set[str]) -> list[dict[s
         operator = str(item.get("operator") or "").strip()
         if operator not in RULE_OPERATORS:
             operator = RULE_DEFAULT_OPERATORS[kind]
-        if (requirement_id, kind) in seen:
+        # 同一约束可能被抽到不同要求条目下（如"废标：保证金"与"格式：保证金"），
+        # 数值相同就没有必要在合规表里出现两行，按 (kind, value) 去重。
+        value_key = (kind, round(value, 2))
+        if (requirement_id, kind) in seen or value_key in seen_values:
             continue
         seen.add((requirement_id, kind))
+        seen_values.add(value_key)
         rules.append(
             {
                 "requirement_id": requirement_id,
@@ -138,7 +143,7 @@ async def extract_rules(settings: Settings, requirements: list[dict[str, Any]]) 
         for item in requirements
     ]
     prompt = json.dumps(compact, ensure_ascii=False)
-    model = build_chat_model(settings, streaming=False)
+    model = build_chat_model(settings, streaming=False, temperature=0.0)
     try:
         response = await model.ainvoke([SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=prompt)])
     except Exception as exc:  # noqa: BLE001 - 网络/鉴权/限流统一转业务错误

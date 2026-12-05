@@ -49,7 +49,7 @@ class MockChatModel(BaseChatModel):
         return self
 
 
-def build_chat_model(settings: Settings, *, streaming: bool = True) -> BaseChatModel:
+def build_chat_model(settings: Settings, *, streaming: bool = True, temperature: float | None = None) -> BaseChatModel:
     if not settings.llm_configured:
         logger.warning("未配置 LLM_API_KEY，使用离线 Mock 模型")
         return MockChatModel()
@@ -57,7 +57,7 @@ def build_chat_model(settings: Settings, *, streaming: bool = True) -> BaseChatM
         model=settings.llm_model,
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
-        temperature=settings.llm_temperature,
+        temperature=settings.llm_temperature if temperature is None else temperature,
         timeout=settings.llm_timeout_seconds,
         max_retries=2,
         streaming=streaming,

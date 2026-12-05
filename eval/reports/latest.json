@@ -1,0 +1,493 @@
+{
+  "generated_at": "2026-12-05T01:58:11.869018+00:00",
+  "model": "deepseek-chat",
+  "totals": {
+    "cases": 3,
+    "requirement_recall": 1.0,
+    "requirement_precision": 1.0,
+    "requirement_category_accuracy": 0.9522,
+    "disqualification_recall": 1.0,
+    "rule_recall": 1.0,
+    "rule_precision": 1.0,
+    "compliance_accuracy": 1.0
+  },
+  "results": [
+    {
+      "id": "seed-001",
+      "title": "政务云数据中台（二期）",
+      "source": "synthetic-seed-v1",
+      "text_chars": 735,
+      "requirements": {
+        "gold": 22,
+        "pred": 21,
+        "matched": 22,
+        "recall": 1.0,
+        "precision": 1.0,
+        "category_accuracy": 0.9091,
+        "disqualification_recall": 1.0,
+        "missing": [],
+        "extras": [],
+        "category_wrong": [
+          {
+            "label": "质保期",
+            "expected": "other",
+            "actual": "qualification"
+          },
+          {
+            "label": "投标截止时间",
+            "expected": "format",
+            "actual": "disqualification"
+          }
+        ]
+      },
+      "pred_requirement_count": 21,
+      "predictions": [
+        {
+          "title": "未按要求密封签署盖章即废标",
+          "category": "disqualification"
+        },
+        {
+          "title": "报价超最高限价即废标",
+          "category": "disqualification"
+        },
+        {
+          "title": "不满足资格要求即废标",
+          "category": "disqualification"
+        },
+        {
+          "title": "技术实质性偏离超3项即废标",
+          "category": "disqualification"
+        },
+        {
+          "title": "未足额提交保证金即废标",
+          "category": "disqualification"
+        },
+        {
+          "title": "投标有效期不足90日即废标",
+          "category": "disqualification"
+        },
+        {
+          "title": "独立承担民事责任及营业执照",
+          "category": "qualification"
+        },
+        {
+          "title": "ISO27001与ISO9001认证",
+          "category": "qualification"
+        },
+        {
+          "title": "近三年政务数据平台业绩",
+          "category": "qualification"
+        },
+        {
+          "title": "项目经理PMP及社保证明",
+          "category": "qualification"
+        },
+        {
+          "title": "投标文件份数与电子版",
+          "category": "format"
+        },
+        {
+          "title": "工期120日历日上线试运行",
+          "category": "other"
+        },
+        {
+          "title": "3年免费运维及响应",
+          "category": "other"
+        },
+        {
+          "title": "总体技术方案20分",
+          "category": "scoring"
+        },
+        {
+          "title": "数据治理与共享交换方案15分",
+          "category": "scoring"
+        },
+        {
+          "title": "项目团队配置10分",
+          "category": "scoring"
+        },
+        {
+          "title": "同类项目案例演示10分",
+          "category": "scoring"
+        },
+        {
+          "title": "企业资质10分",
+          "category": "scoring"
+        },
+        {
+          "title": "类似业绩10分",
+          "category": "scoring"
+        },
+        {
+          "title": "售后服务方案5分",
+          "category": "scoring"
+        },
+        {
+          "title": "价格部分20分基准价法",
+          "category": "scoring"
+        }
+      ],
+      "summary": {
+        "project_name": "政务云数据中台（二期）",
+        "buyer": "某市大数据管理局",
+        "budget": "人民币 486 万元（最高限价 486 万元）",
+        "deadline": "2026 年 12 月 20 日 09:30（北京时间）",
+        "notes": "投标文件正本 1 份、副本 4 份、电子版 1 份；工期 120 日历日内上线试运行；质保期 3 年免费运维及响应。",
+        "counts": {
+          "total": 21,
+          "qualification": 4,
+          "scoring": 8,
+          "disqualification": 6,
+          "format": 1,
+          "other": 2
+        },
+        "mandatory": 11,
+        "source_chars": 735,
+        "truncated": false
+      },
+      "rules": {
+        "gold": 5,
+        "pred": 5,
+        "matched": 5,
+        "recall": 1.0,
+        "precision": 1.0,
+        "missing": []
+      },
+      "pred_rule_count": 5,
+      "compliance": {
+        "total": 5,
+        "correct": 5,
+        "accuracy": 1.0,
+        "wrong": []
+      },
+      "compliance_detail": [
+        {
+          "kind": "price_limit",
+          "status": "fail",
+          "message": "报价 500 万元 超过最高限价 486 万元，超出 14 万元"
+        },
+        {
+          "kind": "deposit_amount",
+          "status": "pass",
+          "message": "投标保证金 5 万元 ≥ 要求 5 万元"
+        },
+        {
+          "kind": "validity_days",
+          "status": "pass",
+          "message": "投标有效期 120 天 ≥ 要求 90 天"
+        },
+        {
+          "kind": "duration_days",
+          "status": "pass",
+          "message": "工期 110 天 ≤ 要求 120 天"
+        },
+        {
+          "kind": "warranty_years",
+          "status": "pass",
+          "message": "质保期 3 年 ≥ 要求 3 年"
+        }
+      ],
+      "elapsed_s": 4.3
+    },
+    {
+      "id": "seed-002",
+      "title": "某市人民医院信息系统运维服务",
+      "source": "synthetic-seed-v1",
+      "text_chars": 515,
+      "requirements": {
+        "gold": 19,
+        "pred": 19,
+        "matched": 19,
+        "recall": 1.0,
+        "precision": 1.0,
+        "category_accuracy": 0.9474,
+        "disqualification_recall": 1.0,
+        "missing": [],
+        "extras": [],
+        "category_wrong": [
+          {
+            "label": "服务期",
+            "expected": "other",
+            "actual": "disqualification"
+          }
+        ]
+      },
+      "pred_requirement_count": 19,
+      "predictions": [
+        {
+          "title": "响应文件未按要求密封签署盖章",
+          "category": "disqualification"
+        },
+        {
+          "title": "报价超过最高限价",
+          "category": "disqualification"
+        },
+        {
+          "title": "服务期不满足365日历日",
+          "category": "disqualification"
+        },
+        {
+          "title": "未按时提交磋商保证金",
+          "category": "disqualification"
+        },
+        {
+          "title": "独立法人资格及营业执照",
+          "category": "qualification"
+        },
+        {
+          "title": "ISO20000认证证书",
+          "category": "qualification"
+        },
+        {
+          "title": "ITSS二级及以上证书",
+          "category": "qualification"
+        },
+        {
+          "title": "三级医院运维业绩",
+          "category": "qualification"
+        },
+        {
+          "title": "价格分30分",
+          "category": "scoring"
+        },
+        {
+          "title": "运维服务方案20分",
+          "category": "scoring"
+        },
+        {
+          "title": "应急响应方案15分",
+          "category": "scoring"
+        },
+        {
+          "title": "服务团队配置10分",
+          "category": "scoring"
+        },
+        {
+          "title": "类似业绩5分",
+          "category": "scoring"
+        },
+        {
+          "title": "企业资质10分",
+          "category": "scoring"
+        },
+        {
+          "title": "体系认证10分",
+          "category": "scoring"
+        },
+        {
+          "title": "响应文件份数",
+          "category": "format"
+        },
+        {
+          "title": "服务期365日历日",
+          "category": "other"
+        },
+        {
+          "title": "质保期1年",
+          "category": "other"
+        },
+        {
+          "title": "投标截止时间及递交",
+          "category": "format"
+        }
+      ],
+      "summary": {
+        "project_name": "某市人民医院信息系统运维服务采购",
+        "buyer": "某市人民医院",
+        "budget": "人民币180万元，最高限价180万元",
+        "deadline": "2026年11月10日 14:00（北京时间）",
+        "notes": "服务期365日历日；质保期1年；响应文件正本1份、副本3份",
+        "counts": {
+          "total": 19,
+          "qualification": 4,
+          "scoring": 7,
+          "disqualification": 4,
+          "format": 2,
+          "other": 2
+        },
+        "mandatory": 10,
+        "source_chars": 515,
+        "truncated": false
+      },
+      "rules": {
+        "gold": 4,
+        "pred": 4,
+        "matched": 4,
+        "recall": 1.0,
+        "precision": 1.0,
+        "missing": []
+      },
+      "pred_rule_count": 4,
+      "compliance": {
+        "total": 4,
+        "correct": 4,
+        "accuracy": 1.0,
+        "wrong": []
+      },
+      "compliance_detail": [
+        {
+          "kind": "price_limit",
+          "status": "pass",
+          "message": "报价 160 万元 ≤ 最高限价 180 万元"
+        },
+        {
+          "kind": "duration_days",
+          "status": "pass",
+          "message": "工期 365 天 ≥ 要求 365 天"
+        },
+        {
+          "kind": "deposit_amount",
+          "status": "pass",
+          "message": "投标保证金 2 万元 ≥ 要求 2 万元"
+        },
+        {
+          "kind": "warranty_years",
+          "status": "pass",
+          "message": "质保期 1 年 ≥ 要求 1 年"
+        }
+      ],
+      "elapsed_s": 3.4
+    },
+    {
+      "id": "seed-003",
+      "title": "某区教育局智慧校园设备采购",
+      "source": "synthetic-seed-v1",
+      "text_chars": 493,
+      "requirements": {
+        "gold": 19,
+        "pred": 16,
+        "matched": 19,
+        "recall": 1.0,
+        "precision": 1.0,
+        "category_accuracy": 1.0,
+        "disqualification_recall": 1.0,
+        "missing": [],
+        "extras": [],
+        "category_wrong": []
+      },
+      "pred_requirement_count": 16,
+      "predictions": [
+        {
+          "title": "投标文件未按规定密封签署盖章",
+          "category": "disqualification"
+        },
+        {
+          "title": "报价超过最高限价",
+          "category": "disqualification"
+        },
+        {
+          "title": "技术参数负偏离超过3项",
+          "category": "disqualification"
+        },
+        {
+          "title": "未提交投标保证金",
+          "category": "disqualification"
+        },
+        {
+          "title": "交货期不满足45日历日",
+          "category": "disqualification"
+        },
+        {
+          "title": "独立法人资格及营业执照",
+          "category": "qualification"
+        },
+        {
+          "title": "制造商授权书及售后承诺函",
+          "category": "qualification"
+        },
+        {
+          "title": "产品3C认证证书",
+          "category": "qualification"
+        },
+        {
+          "title": "近三年同类项目业绩",
+          "category": "qualification"
+        },
+        {
+          "title": "价格评分40分",
+          "category": "scoring"
+        },
+        {
+          "title": "技术参数响应20分",
+          "category": "scoring"
+        },
+        {
+          "title": "类似业绩10分",
+          "category": "scoring"
+        },
+        {
+          "title": "投标文件份数",
+          "category": "format"
+        },
+        {
+          "title": "投标截止时间",
+          "category": "format"
+        },
+        {
+          "title": "交货期45日历日",
+          "category": "other"
+        },
+        {
+          "title": "质保期3年",
+          "category": "other"
+        }
+      ],
+      "summary": {
+        "project_name": "某区教育局智慧校园设备采购项目",
+        "buyer": "某区教育局",
+        "budget": "人民币 320 万元（最高限价 320 万元）",
+        "deadline": "2026 年 10 月 15 日 09:00（北京时间）",
+        "notes": "交货期：合同签订后 45 日历日内完成安装调试；质保期：3 年；投标文件正本 1 份、副本 2 份。",
+        "counts": {
+          "total": 16,
+          "qualification": 4,
+          "scoring": 3,
+          "disqualification": 5,
+          "format": 2,
+          "other": 2
+        },
+        "mandatory": 10,
+        "source_chars": 493,
+        "truncated": false
+      },
+      "rules": {
+        "gold": 4,
+        "pred": 4,
+        "matched": 4,
+        "recall": 1.0,
+        "precision": 1.0,
+        "missing": []
+      },
+      "pred_rule_count": 4,
+      "compliance": {
+        "total": 4,
+        "correct": 4,
+        "accuracy": 1.0,
+        "wrong": []
+      },
+      "compliance_detail": [
+        {
+          "kind": "price_limit",
+          "status": "fail",
+          "message": "报价 350 万元 超过最高限价 320 万元，超出 30 万元"
+        },
+        {
+          "kind": "duration_days",
+          "status": "fail",
+          "message": "工期 60 天 超过要求 45 天，超出 15 天"
+        },
+        {
+          "kind": "deposit_amount",
+          "status": "pass",
+          "message": "投标保证金 1 万元 ≥ 要求 1 万元"
+        },
+        {
+          "kind": "warranty_years",
+          "status": "pass",
+          "message": "质保期 3 年 ≥ 要求 3 年"
+        }
+      ],
+      "elapsed_s": 4.1
+    }
+  ]
+}

@@ -131,9 +131,13 @@ JSON 结构：
 分类含义：
 - qualification：投标人资格条件（资质证书、业绩、人员、财务、信用）；
 - scoring：评分办法、技术参数、商务条款里"满足得几分"的条目；
-- disqualification：废标 / 无效投标 / 否决投标 / 资格审查不通过条款；
-- format：格式、签字盖章、份数、密封、递交时间、保证金等程序性要求；
-- other：以上都不属于、但必须响应的要求。
+- disqualification：本条本身构成"废标 / 无效投标 / 否决投标 / 资格审查不通过"的判定条件；
+- format：投标文件的格式、签字盖章、份数、密封、递交时间与地点；
+- other：工期、交货期、服务期、质保期、付款方式等其他必须响应的承诺。
+
+判断分类看条款语义，不要看它出现在哪一章：废标章节里也会写工期、服务期、保证金金额，
+这些条目本身只是承诺，应归 other 或 format；只有"不满足某条件即废标"的判定句才归 disqualification。
+保证金：写明"未提交即废标"的归 disqualification，只写金额与缴纳方式的归 format。
 
 规则：
 1. 只提取文件中明确写出的内容，禁止推测、补全或虚构；detail 尽量保留原文关键句。
@@ -289,7 +293,7 @@ async def extract_requirements(settings: Settings, text: str) -> tuple[dict[str,
 
     truncated = len(text) > MAX_TEXT_CHARS
     content = text[:MAX_TEXT_CHARS]
-    model = build_chat_model(settings, streaming=False)
+    model = build_chat_model(settings, streaming=False, temperature=0.0)
     try:
         response = await model.ainvoke(
             [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=_user_prompt(content))]

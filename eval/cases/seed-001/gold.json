@@ -1,0 +1,37 @@
+{
+  "title": "政务云数据中台（二期）",
+  "source": "synthetic-seed-v1",
+  "requirements": [
+    {"label": "营业执照", "category": "qualification", "must_contain": ["营业执照"]},
+    {"label": "ISO27001 与 ISO9001", "category": "qualification", "must_contain": ["ISO27001", "ISO9001"]},
+    {"label": "近三年业绩", "category": "qualification", "must_contain": ["2 个", "300 万元"]},
+    {"label": "项目经理 PMP", "category": "qualification", "must_contain": ["PMP", "社保"]},
+    {"label": "总体技术方案", "category": "scoring", "must_contain": ["总体技术方案", "20 分"]},
+    {"label": "数据治理方案", "category": "scoring", "must_contain": ["数据治理", "15 分"]},
+    {"label": "项目团队配置", "category": "scoring", "must_contain": ["项目团队", "10 分"]},
+    {"label": "案例演示", "category": "scoring", "must_contain": ["案例演示"]},
+    {"label": "企业资质", "category": "scoring", "must_contain": ["企业资质", "10 分"]},
+    {"label": "类似业绩", "category": "scoring", "must_contain": ["类似业绩", "10 分"]},
+    {"label": "售后服务", "category": "scoring", "must_contain": ["售后服务", "5 分"]},
+    {"label": "价格分", "category": "scoring", "must_contain": ["价格", "20 分"]},
+    {"label": "密封签署盖章", "category": "disqualification", "must_contain": ["密封"]},
+    {"label": "报价超最高限价", "category": "disqualification", "must_contain": ["最高限价"]},
+    {"label": "资格不符", "category": "disqualification", "must_contain": ["资格要求"]},
+    {"label": "实质性偏离", "category": "disqualification", "must_contain": ["实质性偏离"]},
+    {"label": "保证金", "category": "disqualification", "must_contain": ["保证金"]},
+    {"label": "投标有效期", "category": "disqualification", "must_contain": ["有效期"]},
+    {"label": "正副本份数", "category": "format", "must_contain": ["正本", "副本"]},
+    {"label": "工期", "category": "other", "must_contain": ["120"]},
+    {"label": "质保期", "category": "other", "must_contain": ["3 年"]},
+    {"label": "投标截止时间", "category": "format", "must_contain": ["投标截止时间"]}
+  ],
+  "rules": [
+    {"kind": "price_limit", "value": 4860000},
+    {"kind": "validity_days", "value": 90},
+    {"kind": "duration_days", "value": 120},
+    {"kind": "warranty_years", "value": 3},
+    {"kind": "deposit_amount", "value": 50000}
+  ],
+  "facts": {"price_wan": 500, "duration_days": 110, "validity_days": 120, "warranty_years": 3, "deposit_wan": 5},
+  "compliance": {"price_limit": "fail", "validity_days": "pass", "duration_days": "pass", "warranty_years": "pass", "deposit_amount": "pass"}
+}

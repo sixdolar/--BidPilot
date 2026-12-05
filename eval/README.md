@@ -1,0 +1,78 @@
+# 标书抽取评测集
+
+这里的评测回答一个问题：**换一个模型、改一版提示词、动一次 `normalize_payload`，效果到底变好还是变差了？**
+
+没有评测时，判断依据只能是"拿样例文件看一眼，感觉还行"；有了评测，至少能看到召回、精确、废标召回、规则召回与合规判定准确率的变化方向。
+
+## 目录约定
+
+```text
+eval/
+  cases/
+    seed-001/            # 一个用例一个目录
+      tender.txt         # 招标文件：.txt / .md / .pdf / .docx 任一
+      gold.json          # 人工标注的标准答案
+  reports/
+    latest.json          # 最近一次运行的原始指标（脚本生成）
+    latest.md            # 最近一次运行的报告（脚本生成）
+```
+
+### gold.json 格式
+
+```json
+{
+  "title": "用例名称",
+  "source": "synthetic-seed-v1 或 公开招标文件 URL",
+  "requirements": [
+    {"label": "营业执照", "category": "qualification", "must_contain": ["营业执照"]},
+    {"label": "保证金", "category": "disqualification", "must_contain": ["保证金", "5 万元"]}
+  ],
+  "rules": [
+    {"kind": "price_limit", "value": 4860000},
+    {"kind": "duration_days", "value": 120}
+  ],
+  "facts": {"price_wan": 500, "duration_days": 110},
+  "compliance": {"price_limit": "fail", "duration_days": "pass"}
+}
+```
+
+- `requirements[].must_contain`：预测条目的**标题 + 正文**里必须全部出现这些关键词，才算命中。
+  关键词要选"这句话独有、又不容易被改写的词"，例如 `保证金` + `5 万元`，不要用"投标人应"这种到处都有的词。
+- `category` 取 `qualification / scoring / disqualification / format / other`。
+- `rules` 只标 `kind` 与 `value`（金额单位是元，由 `normalize_rules` 统一）；`operator` 可省略。
+- `facts` 与 `compliance` 可选：填了才会评"合规判定准确率"。
+
+## 运行
+
+```bash
+.venv\Scripts\python.exe scripts\eval_bid.py          # 全部用例
+.venv\Scripts\python.exe scripts\eval_bid.py --limit 1
+.venv\Scripts\python.exe scripts\eval_bid.py --no-rules
+```
+
+脚本会调用真实模型（每个用例两次：抽要求 + 抽规则），注意费用与耗时；报告写入 `eval/reports/`。
+
+## 指标口径
+
+| 指标 | 含义 | 为什么重要 |
+| --- | --- | --- |
+| 要求召回 | 标注条目被抽到的比例 | 漏一条资格条件就可能废标 |
+| 要求精确 | 抽到的条目里命中的比例 | 误抽多了，业务人员要在噪音里找重点 |
+| 分类准确 | 命中条目里分类正确的比例 | 分错类比漏抽更难发现 |
+| 废标召回 | 废标类标注被抽到的比例 | **最优先看这个指标**，宁多勿漏 |
+| 规则召回/精确 | kind + 数值（±0.5%）匹配 | 数值抽错，合规判定必然错 |
+| 合规判定准确 | 用 gold facts 跑出的状态与人工标注一致的比例 | 这是最终交付结论，错一条就是误导 |
+
+## 已知局限
+
+- **seed 用例是合成的**：来自本项目样例招标文件，覆盖面窄、措辞干净，分数会偏乐观。真实标书有扫描件、复杂表格、跨章节引用，需要自行补充。
+- **关键词匹配不是语义匹配**：同义改写（"信息安全认证" vs "ISO27001"）会判漏；这是刻意取舍，为了可复现，不引入 LLM 打分。
+- **单次调用、24000 字符截断**：超长标书的尾部要求抽不到，报告不会替你发现这一点，需要按 `summary.truncated` 判断。
+- 用例少时宏平均波动大，加真实标书比反复调提示词更有意义。
+
+## 加真实标书的建议流程
+
+1. 从政府采购网/公共资源交易中心下载**公开**招标文件（PDF/Word），放到新目录 `eval/cases/real-00x/`；
+2. 人工通读，按"资格条件 / 评分办法 / 废标条款 / 格式与递交"四类标 15–30 条，写进 `gold.json`；
+3. 数值约束单独标 `rules`，并给一组自己设定的投标数据 `facts` 与期望结论；
+4. 跑 `eval_bid.py`，把 `ambiguous`（可标可不标）的条目先记下来，不要为了分数删掉它们——那会把评测变成自我安慰。
