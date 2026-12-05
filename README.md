@@ -22,7 +22,8 @@
 | 资质库 | 维护公司证书、业绩案例、人员证书与财务信息，记录有效期；过期资质自动标记，作为资格自查的唯一事实来源 |
 | 资格自查 | 规则匹配打底、模型复核灰区，逐条给出「已满足 / 缺失 / 待确认 / 人工核对」与依据；过期证书不会被判成满足 |
 | 应答草稿 | 针对评分项与资格条件逐条生成应答段落，引用知识库编号，证据不足时明确写「待补充」而不是编造 |
-| Word 导出 | 一键导出应答底稿：封面与 AI 声明、项目概览、四态自查统计、废标风险清单、逐条应答、待补充材料清单 |
+| 合规自检 | 把报价/工期/有效期/质保/保证金抽成数值规则，填写投标信息后由代码确定性判定，输出「超过最高限价 486 万元，超出 14 万元」这类可复核结论 |
+| Word 导出 | 一键导出应答底稿：封面与 AI 声明、项目概览、四态自查统计、合规自检结论、废标风险清单、逐条应答、待补充材料清单 |
 | 审计日志 | 登录、注册、成员变更、文档上传/删除、密码重置等关键操作留痕（含 IP 与操作人） |
 | 可观测性 | 单行 JSON 日志、请求 ID 贯穿全链路、`/healthz` `/readyz` `/metrics` 探针与指标 |
 | 安全基线 | 用户级限流、CORS 白名单、安全响应头、统一错误响应（不泄露堆栈）、生产配置强校验 |
@@ -97,6 +98,9 @@ uvicorn app.main:app --reload --port 8088
 | GET/DELETE | `/api/v1/bid/projects/{id}` | 项目详情（要求清单、自查状态与草稿）/ 删除项目及条目 |
 | POST | `/api/v1/bid/projects/{id}/check` | 触发资质自查（202，后台任务） |
 | POST | `/api/v1/bid/projects/{id}/drafts` | 触发应答草稿生成（202，后台任务） |
+| GET | `/api/v1/bid/projects/{id}/rules` | 合规规则清单（模型抽取的数值约束） |
+| GET | `/api/v1/bid/projects/{id}/compliance` | 合规判定结果（按已保存的投标信息） |
+| PUT | `/api/v1/bid/projects/{id}/facts` | 保存投标信息并重新判定 |
 | GET | `/api/v1/bid/projects/{id}/export` | 导出 Word 应答底稿（docx 附件） |
 | GET/POST | `/api/v1/qualifications` | 资质库列表 / 新增资质 |
 | PATCH/DELETE | `/api/v1/qualifications/{id}` | 修改 / 删除资质 |
@@ -125,7 +129,7 @@ SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（
 ## 验证
 
 ```bash
-pytest                                    # 39 项端到端接口测试（离线 Mock 模型）
+pytest                                    # 48 项端到端接口测试（离线 Mock 模型）
 ruff check app tests scripts              # 静态检查
 python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
 python scripts/load_test.py --total 200 --concurrency 20        # 并发压测（输出 p50/p95/p99）
@@ -151,9 +155,13 @@ python scripts/make_tender_sample.py     # 生成 data/tender_sample.docx（虚�
 
 ![应答草稿界面](docs/screenshots/ui-bid-draft.png)
 
+「合规自检」把报价、工期、有效期、质保、保证金这类能数值比较的约束抽成规则，填写投标信息后由代码判定通过/不通过，并给出「超过最高限价 486 万元，超出 14 万元」这样的可复核结论；判定结果同样写进导出的 Word。
+
+![合规自检界面](docs/screenshots/ui-bid-compliance.png)
+
 ![资质库界面](docs/screenshots/ui-quals.png)
 
-最后点「导出 Word」，下载的 docx 可以直接交给投标负责人改：封面带 AI 声明与东八区生成时间，正文含项目概览、四态自查统计、「废标风险清单」、逐条应答草稿，以及把草稿里所有「待补充」汇总成的材料清单。
+最后点「导出 Word」，下载的 docx 可以直接交给投标负责人改：封面带 AI 声明与东八区生成时间，正文含项目概览、四态自查统计、合规自检结论、「废标风险清单」、逐条应答草稿，以及把草稿里所有「待补充」汇总成的材料清单。
 
 ![导出 Word 底稿](docs/screenshots/ui-export.png)
 
@@ -163,7 +171,7 @@ python scripts/make_tender_sample.py     # 生成 data/tender_sample.docx（虚�
 浏览器 / 客户端 ──HTTP/SSE──▶ FastAPI（请求 ID · 限流 · CORS · 安全头 · 统一错误）
                                  │
                                  ├─ API 层   auth / sessions / chat / documents / bid / qualifications / admin / health
-                                 ├─ 服务层   LangGraph Agent（工具循环）、RAG 入库与检索、标书解析、资质自查、草稿生成、审计
+                                 ├─ 服务层   LangGraph Agent（工具循环）、RAG 入库与检索、标书解析、资质自查、草稿生成、合规规则判定、审计
                                  ├─ 核心层   security、timeutil、embeddings、chunking、tools、bid 抽取与规则匹配
                                  └─ 数据层   SQLAlchemy Async + SQLite（可换 PostgreSQL）
 ```
@@ -176,7 +184,7 @@ python scripts/make_tender_sample.py     # 生成 data/tender_sample.docx（虚�
 │   ├── api/              # 路由与依赖（认证、会话、对话、知识库、标书、资质、管理、健康）
 │   ├── core/
 │   │   ├── agent/        # LangGraph 图、模型工厂、工具、提示词
-│   │   ├── bid/          # 招标解析、资质规则匹配、自查/草稿提示词、Word 导出
+│   │   ├── bid/          # 招标解析、资质规则匹配、自查/草稿提示词、合规规则引擎、Word 导出
 │   │   ├── rag/          # 切分、嵌入、向量检索、入库
 │   │   ├── security.py   # JWT 与口令散列
 │   │   └── timeutil.py   # 时区解析与兜底
@@ -232,7 +240,8 @@ docker compose up -d --build        # 读取 .env，SQLite 数据落在具名卷
 - 限流与部分指标是进程内实现，多副本需外部化
 - 控制台按纯文本渲染回答，未接入 Markdown 渲染；无刷新令牌与 SSO
 - 文档重复上传会生成重复向量，后续可按内容哈希去重
-- 标书模块目前是 P3（解析 + 资质库 + 自查 + 草稿 + Word 导出）：评分合规规则引擎与公开标书评测集在路线图中
+- 标书模块目前是 P4（解析 + 资质库 + 自查 + 草稿 + 合规规则 + Word 导出）：评分办法的"隐含规则"与公开标书评测集仍在路线图中
+- 合规规则只覆盖最高限价、工期、有效期、质保、保证金五类数值约束，金额口径依赖模型抽取与"≤1000 视为万元"的兜底换算；复杂计价公式仍需人工
 - 资质匹配是"词元覆盖率 + 精确率"的启发式打分，跨行业别名与隐含条件仍需人工复核；导出的 Word 是底稿，不含自动排版与签章
 - 扫描件 PDF 没有 OCR；单份招标文件首版只解析前 24000 字，超长需先拆分
 - Dockerfile / compose 已提供，但本机无 Docker 环境，未做镜像构建验证

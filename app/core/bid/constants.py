@@ -41,3 +41,50 @@ MAX_REQUIREMENTS = 80
 MIN_TEXT_CHARS = 30
 MAX_CHECK_REQUIREMENTS = 40
 MAX_DRAFT_ITEMS = 10
+
+# 合规规则：招标文件里可以用数值判定的硬约束，规则由模型抽取、由代码判定
+RULE_KINDS: dict[str, str] = {
+    "price_limit": "最高限价",
+    "validity_days": "投标有效期",
+    "duration_days": "工期",
+    "warranty_years": "质保期",
+    "deposit_amount": "投标保证金",
+}
+
+RULE_UNITS: dict[str, str] = {
+    "price_limit": "元",
+    "validity_days": "天",
+    "duration_days": "天",
+    "warranty_years": "年",
+    "deposit_amount": "元",
+}
+
+# 规则类型对应的默认判定方向：报价/工期是上限，有效期/质保/保证金是下限
+RULE_DEFAULT_OPERATORS: dict[str, str] = {
+    "price_limit": "<=",
+    "validity_days": ">=",
+    "duration_days": "<=",
+    "warranty_years": ">=",
+    "deposit_amount": ">=",
+}
+
+RULE_OPERATORS = {"<=", ">=", "=="}
+
+# 规则类型 → 投标信息字段（金额统一按万元填写，比较时换算成元）
+RULE_FACT_KEYS: dict[str, str] = {
+    "price_limit": "price_wan",
+    "validity_days": "validity_days",
+    "duration_days": "duration_days",
+    "warranty_years": "warranty_years",
+    "deposit_amount": "deposit_wan",
+}
+
+FACT_LABELS: dict[str, str] = {
+    "price_wan": "投标报价（万元）",
+    "validity_days": "投标有效期（天）",
+    "duration_days": "工期（日历日）",
+    "warranty_years": "质保期（年）",
+    "deposit_wan": "投标保证金（万元）",
+}
+
+MAX_RULES = 40

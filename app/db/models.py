@@ -166,6 +166,7 @@ class BidProject(Base):
         back_populates="project", cascade="all, delete-orphan", order_by="BidRequirement.ordinal"
     )
     checks: Mapped[list[BidCheck]] = relationship(back_populates="project", cascade="all, delete-orphan")
+    rules: Mapped[list[BidRule]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
 class BidRequirement(Base):
@@ -236,3 +237,23 @@ class BidCheck(Base):
 
     project: Mapped[BidProject] = relationship(back_populates="checks")
     requirement: Mapped[BidRequirement] = relationship(back_populates="check")
+
+
+class BidRule(Base):
+    """从招标要求里抽出的可判定数值规则：最高限价、工期、有效期、质保期、保证金。"""
+
+    __tablename__ = "bid_rules"
+    __table_args__ = (Index("ix_bid_rules_project", "project_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("bid_projects.id", ondelete="CASCADE"), index=True)
+    requirement_id: Mapped[str] = mapped_column(ForeignKey("bid_requirements.id", ondelete="CASCADE"), index=True)
+    # price_limit / validity_days / duration_days / warranty_years / deposit_amount
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    operator: Mapped[str] = mapped_column(String(8), default="<=", nullable=False)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    unit: Mapped[str] = mapped_column(String(8), default="元")
+    quote: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped[BidProject] = relationship(back_populates="rules")

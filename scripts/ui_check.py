@@ -156,7 +156,25 @@ def main() -> int:
         page.wait_for_timeout(3200)
         reqs = len(page.query_selector_all("#bid-reqs .req"))
         print(f"标书：抽取到 {reqs} 条要求")
+        page.eval_on_selector("#bid-reqs", "el => (el.scrollTop = 0)")
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.wait_for_timeout(600)
         page.screenshot(path=str(DATA / "ui-bid.png"), full_page=False)
+
+        # 合规自检：填投标信息 → 规则引擎判定（规则由解析阶段后台抽取）
+        page.wait_for_selector("#fact-price_wan", timeout=60000)
+        page.wait_for_function("() => document.querySelectorAll('.compliance-item').length >= 1", timeout=90000)
+        page.fill("#fact-price_wan", "500")
+        page.fill("#fact-duration_days", "110")
+        page.fill("#fact-validity_days", "120")
+        page.fill("#fact-warranty_years", "3")
+        page.fill("#fact-deposit_wan", "5")
+        page.click("#fact-save")
+        page.wait_for_function("() => document.querySelectorAll('.compliance-item').length >= 1", timeout=60000)
+        page.wait_for_timeout(3200)
+        counts_line = page.inner_text("#bid-compliance .card-body .row.wrap")
+        print("合规自检：" + " ".join(counts_line.split()))
+        page.screenshot(path=str(DATA / "ui-bid-compliance.png"), full_page=False)
 
         # 资质自查 + 应答草稿（真实模型，耗时取决于条目数）
         # 上一轮跑完的文案与这一轮完成时相同，用"是否见过运行中"来区分。

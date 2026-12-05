@@ -18,7 +18,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from app.core.bid.constants import CATEGORY_LABELS, CHECK_STATUS_LABELS
+from app.core.bid.constants import CATEGORY_LABELS, CHECK_STATUS_LABELS, FACT_LABELS
 from app.core.timeutil import DEFAULT_TIMEZONE, resolve_timezone_or_fallback
 
 FONT = "微软雅黑"
@@ -118,6 +118,42 @@ def _local_time(value: datetime) -> datetime:
     return value.astimezone(zone)
 
 
+def _compliance_section(doc: Document, compliance: dict[str, Any] | None) -> None:
+    """合规自检：规则引擎的确定性结论，先给统计再给逐条依据。"""
+    results = (compliance or {}).get("results") or []
+    facts = (compliance or {}).get("facts") or {}
+    counts = (compliance or {}).get("counts") or {}
+    if not results:
+        _para(doc, "本项目未抽取到可判定的数值规则（最高限价、工期、有效期、质保期、保证金）。", color=MUTED)
+        return
+    _table(
+        doc,
+        ["通过", "不通过", "待填写"],
+        [[str(counts.get("pass", 0)), str(counts.get("fail", 0)), str(counts.get("unknown", 0))]],
+        widths=[5.0, 5.0, 5.0],
+    )
+    if facts:
+        filled = "、".join(f"{FACT_LABELS[key]} {value:g}" for key, value in facts.items() if key in FACT_LABELS)
+        _para(doc, f"已填写投标信息：{filled}", size=9, color=MUTED)
+    else:
+        _para(
+            doc,
+            "尚未填写投标信息，以下规则均无法判定；请在控制台「合规自检」中补充后重新导出。",
+            size=9,
+            color=MUTED,
+        )
+    rows = [
+        [
+            item["kind_label"],
+            item["requirement_title"] or "—",
+            item["status_label"],
+            item["message"],
+        ]
+        for item in results
+    ]
+    _table(doc, ["规则", "对应要求", "结论", "判定说明"], rows, widths=[2.6, 4.4, 1.8, 6.2])
+
+
 def build_tender_docx(
     *,
     project: Any,
@@ -125,6 +161,7 @@ def build_tender_docx(
     checks: dict[str, Any],
     tenant_name: str,
     generated_at: datetime,
+    compliance: dict[str, Any] | None = None,
 ) -> bytes:
     """组装 Word 文档，返回字节流（调用方直接作为附件响应）。"""
     doc = Document()
@@ -206,7 +243,10 @@ def build_tender_docx(
     else:
         _para(doc, "尚未执行资质自查。请先在控制台点击「资质自查」，再导出本文件。", color=MUTED)
 
-    doc.add_heading("三、废标风险清单", level=1)
+    doc.add_heading("三、合规自检（规则引擎）", level=1)
+    _compliance_section(doc, compliance)
+
+    doc.add_heading("四、废标风险清单", level=1)
     risk_rows = [
         [
             str(index + 1),
@@ -230,7 +270,7 @@ def build_tender_docx(
         if checks.get(requirement.id) and checks[requirement.id].draft
     }
 
-    doc.add_heading("四、技术应答（评分项）", level=1)
+    doc.add_heading("五、技术应答（评分项）", level=1)
     scoring = [item for item in requirements if item.category == "scoring"]
     if not scoring:
         _para(doc, "本项目未识别出评分项。", color=MUTED)
@@ -248,7 +288,7 @@ def build_tender_docx(
         else:
             _para(doc, "待补充：本条尚未生成应答草稿。", color=RGBColor(0xB4, 0x53, 0x09))
 
-    doc.add_heading("五、资格条件应答", level=1)
+    doc.add_heading("六、资格条件应答", level=1)
     qualifications = [item for item in requirements if item.category == "qualification"]
     if not qualifications:
         _para(doc, "本项目未识别出资格条件。", color=MUTED)
@@ -273,7 +313,7 @@ def build_tender_docx(
             bucket = todo_map.setdefault(requirement.title, [])
             if todo not in bucket:
                 bucket.append(todo)
-    doc.add_heading("六、待补充材料清单", level=1)
+    doc.add_heading("七、待补充材料清单", level=1)
     if todo_map:
         _table(
             doc,
@@ -284,11 +324,11 @@ def build_tender_docx(
     else:
         _para(doc, "草稿中未发现「待补充」标记。仍建议人工核对证书原件与财务材料。", color=MUTED)
 
-    doc.add_heading("七、使用说明", level=1)
+    doc.add_heading("八、使用说明", level=1)
     for line in (
         "本文件是应答底稿：条目、自查结论与草稿均需投标负责人逐条核对。",
         "证书、业绩、财务数据必须与原件一致；草稿里的数字与承诺在递交前需法务/商务确认。",
-        "废标条款不能依赖自动判定，须按第 3 节清单逐条人工确认。",
+        "废标条款不能依赖自动判定，须按第 4 节清单逐条人工确认。",
         f"生成工具：标航 BidPilot · {generated_label}",
     ):
         _bullet(doc, line)

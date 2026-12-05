@@ -21,9 +21,10 @@ from app.core.bid.constants import (
     QUALIFICATION_LABELS,
 )
 from app.core.bid.extract import BidExtractionError, extract_requirements
+from app.core.bid.rules import extract_rules
 from app.core.rag.embeddings import Embedder
 from app.core.rag.store import Hit, search_chunks
-from app.db.models import BidCheck, BidProject, BidRequirement, Qualification, utcnow
+from app.db.models import BidCheck, BidProject, BidRequirement, BidRule, Qualification, utcnow
 from app.db.session import Database
 from app.services.audit import record_audit
 
@@ -73,6 +74,52 @@ async def analyze_project(
             detail={"requirements": len(requirements), "truncated": summary.get("truncated", False)},
         )
         await session.commit()
+
+    await _extract_rules_for(db, settings, project_id, user_id=user_id, ip=ip)
+
+
+async def _extract_rules_for(db: Database, settings: Settings, project_id: str, *, user_id: str, ip: str) -> None:
+    """解析完成后补一步规则抽取；失败只记录在 summary，不影响要求清单可用。"""
+    try:
+        async with db.session() as session:
+            rows = (
+                await session.execute(
+                    select(BidRequirement)
+                    .where(BidRequirement.project_id == project_id)
+                    .order_by(BidRequirement.ordinal)
+                )
+            ).scalars()
+            items = [_requirement_dict(row) for row in rows]
+        rules = await extract_rules(settings, items)
+        async with db.session() as session:
+            project = await session.get(BidProject, project_id)
+            if project is None:
+                return
+            await session.execute(delete(BidRule).where(BidRule.project_id == project_id))
+            session.add_all([BidRule(project_id=project_id, **rule) for rule in rules])
+            set_state(project, "rules", {"state": "done", "count": len(rules)})
+            project.updated_at = utcnow()
+            await record_audit(
+                session,
+                action="bid.project_rules",
+                tenant_id=project.tenant_id,
+                user_id=user_id,
+                resource_type="bid_project",
+                resource_id=project_id,
+                ip=ip,
+                detail={"count": len(rules)},
+            )
+            await session.commit()
+        logger.info("合规规则抽取完成 project_id=%s count=%s", project_id, len(rules))
+    except Exception as exc:  # noqa: BLE001 - 规则抽取失败不应让解析任务整体失败
+        logger.warning("合规规则抽取失败 project_id=%s：%s", project_id, exc)
+        async with db.session() as session:
+            project = await session.get(BidProject, project_id)
+            if project is None:
+                return
+            set_state(project, "rules", {"state": "failed", "error": str(exc)[:300]})
+            project.updated_at = utcnow()
+            await session.commit()
 
 
 async def _mark_failed(db: Database, project_id: str, *, user_id: str, ip: str, message: str) -> None:

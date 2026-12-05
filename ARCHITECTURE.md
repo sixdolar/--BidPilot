@@ -129,6 +129,24 @@ GET /api/v1/bid/projects/{id}/export
 
 导出的定位始终是"人工复核底稿"：封面写明 AI 辅助生成，废标条款提示不能依赖自动判定，草稿里的承诺需法务确认。不自动排版、不生成签章页。
 
+### 3.7 合规规则引擎
+
+```text
+解析完成（bid_requirements 落库）
+  → _extract_rules_for：把要求清单交给模型，只抽"数值约束"（最高限价/有效期/工期/质保/保证金）
+  → normalize_rules：只留已知要求、合法类型、正数；金额口径兜底（≤1000 视为万元）；(requirement,kind) 去重
+  → 落库 bid_rules，summary.rules={state:done,count}
+
+PUT /bid/projects/{id}/facts  {price_wan, duration_days, validity_days, warranty_years, deposit_wan}
+  → clean_facts 清洗 → 写 summary.facts → 审计 bid.project_facts
+  → evaluate_rules：万元→元换算，按 <=/>=/== 比较（== 容差 max(0.01, 0.1%)）
+  → 每条给 pass/fail/unknown + 可读结论；fail 排最前
+```
+
+分工是刻意的：**模型只负责读原文，判定交给纯函数**。报价是否超限、工期是否超期这类问题必须给出"报价 500 万元超过最高限价 486 万元，超出 14 万元"这样的可复核结论，而不能是"模型认为满足"。`rules.py` 不依赖数据库与模型，单测可以直接覆盖边界值；模型抽取失败只写 `summary.rules={state:failed}`，不影响要求清单与自查可用。
+
+合规结果同时进入导出文档的第 3 节，未填写投标信息时导出会明确写"无法判定，请在控制台补充"。
+
 ## 4. 数据模型
 
 | 表 | 关键字段 | 关系 |
@@ -143,6 +161,7 @@ GET /api/v1/bid/projects/{id}/export
 | `bid_requirements` | project_id, category, title, detail, mandatory, section, page, score | N:1 project（级联删除） |
 | `qualifications` | tenant_id, category, name, cert_no, level, holder, valid_until(DATE), notes | 租户级共享事实 |
 | `bid_checks` | project_id, requirement_id(唯一), status, reason, matched_name, confidence, draft | N:1 project；1:1 requirement |
+| `bid_rules` | project_id, requirement_id, kind, operator, value(Float), unit, quote | N:1 project；N:1 requirement |
 | `audit_logs` | tenant_id, user_id, action, resource_*, status, ip, detail | 无外键（保留历史） |
 
 主键统一为 32 位 hex UUID 字符串，避免自增 ID 泄露规模。时间统一 UTC 存储，出参序列化为 `...Z`。
@@ -189,7 +208,8 @@ SQLite 连接建立时执行 `PRAGMA foreign_keys=ON / journal_mode=WAL / busy_t
 - **限流在进程内**：多副本时各自计数，仅作兜底；正式环境应换 Redis。
 - **向量检索为内存暴力扫描**：租户内 chunk 全量载入计算余弦，万级以内可接受；更大规模应接 pgvector / Milvus，并改为 ANN 索引。
 - **两类文件的解析策略不同**：知识库 RAG 只接受文本类文件（PDF/DOCX 需先转文本，保证切分与引用可追溯）；标书模块直接解析 PDF/DOCX 并在后台任务里抽取要求，失败会落 `error` 而不是静默空结果。
-- **标书模块目前是 P3**：抽取 + 清单 + 资质库 + 资格自查 + 应答草稿 + Word 底稿导出；评分合规规则引擎与公开标书评测集仍是下一步。扫描件 PDF 无 OCR，首版只解析前 24000 字。
+- **标书模块目前是 P4**：抽取 + 清单 + 资质库 + 资格自查 + 应答草稿 + 合规规则 + Word 底稿导出；公开标书评测集与评分办法的隐含规则仍是下一步。扫描件 PDF 无 OCR，首版只解析前 24000 字。
+- **合规判定用代码而不是模型**：模型只抽数值约束，比较与文案由 `rules.py` 的纯函数完成，结论可复核、可单测；代价是只能覆盖五类显式数值条款，复杂计价公式（阶梯报价、评分加权）仍需人工，金额口径依赖"≤1000 视为万元"的兜底换算。
 - **导出的 Word 是底稿而不是成品**：不做自动排版、签章页与目录；生成时间转东八区、表格跨页重复表头、待补充按条目归组，都是为了让投标负责人能直接在上面改。
 - **资质匹配用启发式而非向量**：按词元覆盖率/精确率打分，优点是结果可解释、能硬编码"过期不算满足"；代价是同义表述（"信息安全认证" vs "ISO27001"）召回不足，跨行业别名需要维护词表，灰区依赖模型复核。
 - **SSE 断线重连**：未实现 `Last-Event-ID` 续传，刷新后从消息表恢复历史。

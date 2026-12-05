@@ -68,6 +68,53 @@ class BidTaskResponse(BaseModel):
     message: str
 
 
+class BidFactsIn(BaseModel):
+    """投标信息：报价与保证金按万元填写，其余按天/年填写，全部可选。"""
+
+    price_wan: float | None = Field(default=None, ge=0, le=1_000_000)
+    validity_days: int | None = Field(default=None, ge=0, le=3650)
+    duration_days: int | None = Field(default=None, ge=0, le=3650)
+    warranty_years: float | None = Field(default=None, ge=0, le=50)
+    deposit_wan: float | None = Field(default=None, ge=0, le=100_000)
+
+
+class BidRuleOut(BaseModel):
+    id: str
+    requirement_id: str
+    requirement_title: str = ""
+    kind: str
+    kind_label: str
+    operator: str
+    value: float
+    unit: str
+    quote: str = ""
+
+
+class ComplianceResultOut(BaseModel):
+    id: str = ""
+    requirement_id: str = ""
+    requirement_title: str = ""
+    kind: str
+    kind_label: str
+    operator: str
+    expected: float
+    expected_display: str
+    actual: float | None = None
+    actual_display: str = ""
+    unit: str
+    status: Literal["pass", "fail", "unknown"]
+    status_label: str
+    message: str
+    quote: str = ""
+
+
+class BidComplianceOut(BaseModel):
+    facts: dict[str, float] = Field(default_factory=dict)
+    results: list[ComplianceResultOut] = Field(default_factory=list)
+    counts: dict[str, int] = Field(default_factory=dict)
+    rules_count: int = 0
+
+
 class QualificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

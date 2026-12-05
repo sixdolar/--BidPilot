@@ -11,20 +11,25 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import attributes
 
 from app.api.deps import CurrentUser, client_ip, get_current_user, get_db, get_settings_dep
 from app.config import Settings
 from app.core.bid import service
 from app.core.bid.check import status_label
-from app.core.bid.constants import CATEGORY_LABELS
+from app.core.bid.constants import CATEGORY_LABELS, RULE_KINDS
 from app.core.bid.export import DOCX_MIME, build_tender_docx
 from app.core.bid.extract import BidFileError, extract_text
-from app.db.models import BidCheck, BidProject, BidRequirement, Tenant, new_id, utcnow
+from app.core.bid.rules import clean_facts, compliance_counts, evaluate_rules
+from app.db.models import BidCheck, BidProject, BidRequirement, BidRule, Tenant, new_id, utcnow
 from app.schemas.bid import (
+    BidComplianceOut,
+    BidFactsIn,
     BidProjectCreateResponse,
     BidProjectDetail,
     BidProjectOut,
     BidRequirementOut,
+    BidRuleOut,
     BidTaskResponse,
 )
 from app.services.audit import record_audit
@@ -229,6 +234,95 @@ async def start_drafts(
     return BidTaskResponse(state="drafting", message="正在生成应答草稿，每条约需几秒")
 
 
+@router.get("/projects/{project_id}/rules", response_model=list[BidRuleOut])
+async def list_rules(
+    project_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[BidRuleOut]:
+    """项目解析完成后由模型抽出的数值规则，供界面解释"合规自检为什么这样判"。"""
+    await _get_owned_project(db, project_id, user.tenant_id)
+    rules = await _load_rules(db, project_id)
+    return [BidRuleOut(**rule) for rule in rules]
+
+
+@router.get("/projects/{project_id}/compliance", response_model=BidComplianceOut)
+async def get_compliance(
+    project_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> BidComplianceOut:
+    project = await _get_owned_project(db, project_id, user.tenant_id)
+    return await _compliance_payload(db, project)
+
+
+@router.put("/projects/{project_id}/facts", response_model=BidComplianceOut)
+async def save_facts(
+    project_id: str,
+    payload: BidFactsIn,
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> BidComplianceOut:
+    """保存投标信息并立即重算合规结论；判定全部在代码里完成，不调用模型。"""
+    project = await _get_owned_project(db, project_id, user.tenant_id)
+    if project.status != "ready":
+        raise HTTPException(status_code=409, detail="要求清单尚未解析完成，请稍候再填写投标信息")
+    facts = clean_facts(payload.model_dump())
+    summary = dict(project.summary or {})
+    summary["facts"] = facts
+    project.summary = summary
+    attributes.flag_modified(project, "summary")
+    project.updated_at = utcnow()
+    await record_audit(
+        db,
+        action="bid.project_facts",
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        resource_type="bid_project",
+        resource_id=project_id,
+        ip=client_ip(request),
+        detail={"facts": facts},
+    )
+    await db.commit()
+    return await _compliance_payload(db, project)
+
+
+async def _load_rules(db: AsyncSession, project_id: str) -> list[dict]:
+    rows = await db.execute(
+        select(BidRule, BidRequirement.title)
+        .join(BidRequirement, BidRule.requirement_id == BidRequirement.id)
+        .where(BidRule.project_id == project_id)
+        .order_by(BidRequirement.ordinal)
+    )
+    return [
+        {
+            "id": rule.id,
+            "requirement_id": rule.requirement_id,
+            "requirement_title": title or "",
+            "kind": rule.kind,
+            "kind_label": RULE_KINDS.get(rule.kind, rule.kind),
+            "operator": rule.operator,
+            "value": rule.value,
+            "unit": rule.unit,
+            "quote": rule.quote,
+        }
+        for rule, title in rows
+    ]
+
+
+async def _compliance_payload(db: AsyncSession, project: BidProject) -> BidComplianceOut:
+    rule_dicts = await _load_rules(db, project.id)
+    facts = clean_facts((project.summary or {}).get("facts") or {})
+    results = evaluate_rules(rule_dicts, facts)
+    return BidComplianceOut(
+        facts=facts,
+        results=results,
+        counts=compliance_counts(results),
+        rules_count=len(rule_dicts),
+    )
+
+
 @router.get("/projects/{project_id}/export")
 async def export_project(
     project_id: str,
@@ -252,6 +346,14 @@ async def export_project(
     check_rows = (await db.execute(select(BidCheck).where(BidCheck.project_id == project_id))).scalars()
     checks = {row.requirement_id: row for row in check_rows}
     tenant_name = await db.scalar(select(Tenant.name).where(Tenant.id == user.tenant_id)) or "投标人"
+    rule_dicts = await _load_rules(db, project_id)
+    facts = clean_facts((project.summary or {}).get("facts") or {})
+    compliance_results = evaluate_rules(rule_dicts, facts)
+    compliance = {
+        "facts": facts,
+        "results": compliance_results,
+        "counts": compliance_counts(compliance_results),
+    }
 
     payload = await asyncio.to_thread(
         build_tender_docx,
@@ -260,6 +362,7 @@ async def export_project(
         checks=checks,
         tenant_name=tenant_name,
         generated_at=utcnow(),
+        compliance=compliance,
     )
     await record_audit(
         db,

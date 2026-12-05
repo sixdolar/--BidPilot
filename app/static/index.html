@@ -175,6 +175,11 @@
   .tag.info { background: #e8f0fe; color: #3457d5; }
   .req .draft { white-space: pre-wrap; background: #f8fafc; border: 1px solid #eef2f8; border-radius: 8px; padding: 8px 10px; margin-top: 8px; line-height: 1.7; color: #33415c; }
   .req .check-note { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 12px 0 4px; }
+  .facts label { display: block; font-size: 12px; color: var(--muted); }
+  .facts input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; background: #fff; }
+  .compliance-item { border-left: 3px solid var(--border); padding: 6px 0 6px 12px; margin-bottom: 10px; }
+  .compliance-item .msg { margin-top: 4px; line-height: 1.65; }
   .toast {
     position: fixed; right: 20px; bottom: 20px; background: #1f2430; color: #fff;
     padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(8px);
@@ -301,6 +306,7 @@
               <div class="card-head">要求清单 <span class="muted small" id="bid-status"></span></div>
               <div class="card-body">
                 <div id="bid-summary"></div>
+                <div id="bid-compliance"></div>
                 <div id="bid-reqs"></div>
               </div>
             </div>
@@ -381,7 +387,7 @@
   "use strict";
   const API = "/api/v1";
   const $ = (sel) => document.querySelector(sel);
-  const state = { token: localStorage.getItem("agent_token") || "", user: null, sessions: [], currentSession: null, currentBid: null, streaming: false };
+  const state = { token: localStorage.getItem("agent_token") || "", user: null, sessions: [], currentSession: null, currentBid: null, bidCompliance: null, streaming: false };
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -679,7 +685,7 @@
         ev.stopPropagation();
         if (!confirm("删除该标书项目及其全部要求条目？")) return;
         await api("/bid/projects/" + btn.dataset.delbid, { method: "DELETE" });
-        if (state.currentBid === btn.dataset.delbid) { state.currentBid = null; $("#bid-status").textContent = ""; $("#bid-summary").innerHTML = ""; $("#bid-reqs").innerHTML = ""; }
+        if (state.currentBid === btn.dataset.delbid) { state.currentBid = null; state.bidCompliance = null; $("#bid-status").textContent = ""; $("#bid-summary").innerHTML = ""; $("#bid-compliance").innerHTML = ""; $("#bid-reqs").innerHTML = ""; }
         loadBidProjects();
       }));
     } catch (err) { toast(err.message); }
@@ -697,6 +703,91 @@
     if (draft.state === "failed") parts.push("草稿生成失败：" + (draft.error || "未知原因"));
     if (draft.state === "done") parts.push("草稿完成 " + (draft.count || 0) + " 条" + (draft.failed ? "，失败 " + draft.failed + " 条" : ""));
     return parts.join(" · ");
+  }
+
+  const COMPLIANCE_TAG = { pass: "ok", fail: "off", unknown: "warn" };
+  const COMPLIANCE_COLOR = { pass: "#2f855a", fail: "#d64545", unknown: "#b7791f" };
+  const FACT_FIELDS = [
+    ["price_wan", "报价", "0.01", "万元"],
+    ["duration_days", "工期", "1", "天"],
+    ["validity_days", "有效期", "1", "天"],
+    ["warranty_years", "质保", "0.5", "年"],
+    ["deposit_wan", "保证金", "0.01", "万元"],
+  ];
+
+  function factValue(key) {
+    const raw = state.bidCompliance && state.bidCompliance.facts ? state.bidCompliance.facts[key] : "";
+    return raw == null ? "" : raw;
+  }
+
+  function renderCompliance() {
+    const box = $("#bid-compliance");
+    if (!box) return;
+    if (!state.bidCompliance) { box.innerHTML = '<p class="muted small" style="margin-top:12px">合规自检加载中…</p>'; return; }
+    const data = state.bidCompliance;
+    const counts = data.counts || {};
+    const results = data.results || [];
+    const rows = results.map((item) => `
+      <div class="compliance-item" style="border-left-color:${COMPLIANCE_COLOR[item.status] || "#cbd5e1"}">
+        <div class="head row wrap">
+          <span class="tag">${esc(item.kind_label)}</span>
+          <span class="tag ${COMPLIANCE_TAG[item.status] || ""}">${esc(item.status_label)}</span>
+          <span class="muted small">${esc(item.requirement_title || "")}</span>
+        </div>
+        <div class="msg">${esc(item.message)}</div>
+        <div class="check-note">要求：${esc(item.expected_display)}${item.quote ? " · 原文：" + esc(item.quote) : ""}</div>
+      </div>`).join("");
+    box.innerHTML = `<div class="card" style="margin-top:14px">
+      <div class="card-head row" style="justify-content:space-between">
+        <span>合规自检（规则引擎）</span>
+        <span class="muted small">${data.rules_count || 0} 条可判定规则</span>
+      </div>
+      <div class="card-body">
+        <p class="small muted" style="margin-top:0">规则由模型从招标文件抽取，判定与边界由代码完成；填写投标信息即可复核。</p>
+        <div class="facts">${FACT_FIELDS.map(([key, label, step, unit]) =>
+          `<label>${label}<input id="fact-${key}" type="number" min="0" step="${step}" placeholder="${unit}" value="${esc(String(factValue(key)))}"></label>`).join("")}</div>
+        <div class="row wrap" style="margin-top:12px">
+          <button class="btn primary" id="fact-save">保存并检查</button>
+          <span class="muted small">通过 ${counts.pass || 0} · 不通过 ${counts.fail || 0} · 待填写 ${counts.unknown || 0}</span>
+        </div>
+        <div style="margin-top:14px">${rows || '<p class="muted small">还没有可判定的规则；解析完成后会自动抽取。</p>'}</div>
+      </div>
+    </div>`;
+    $("#fact-save").addEventListener("click", saveFacts);
+  }
+
+  let bidComplianceTries = 0;
+
+  async function loadCompliance(id) {
+    try {
+      const data = await api("/bid/projects/" + id + "/compliance");
+      if (state.currentBid !== id) return;
+      state.bidCompliance = data;
+      renderCompliance();
+      // 规则抽取排在解析之后，第一次可能还是 0 条；短轮询几次等它落库
+      if (!data.rules_count && bidComplianceTries < 10) {
+        bidComplianceTries += 1;
+        setTimeout(() => { if (state.currentBid === id) loadCompliance(id); }, 2000);
+      }
+    } catch (err) { /* 合规自检失败不阻断要求清单展示 */ }
+  }
+
+  async function saveFacts() {
+    if (!state.currentBid) return;
+    const payload = {};
+    FACT_FIELDS.forEach(([key]) => {
+      const value = $("#fact-" + key).value.trim();
+      payload[key] = value === "" ? null : Number(value);
+    });
+    const btn = $("#fact-save");
+    btn.disabled = true;
+    try {
+      const data = await api("/bid/projects/" + state.currentBid + "/facts", { method: "PUT", body: JSON.stringify(payload) });
+      state.bidCompliance = data;
+      renderCompliance();
+      const counts = data.counts || {};
+      toast(`合规检查：通过 ${counts.pass || 0}，不通过 ${counts.fail || 0}，待填写 ${counts.unknown || 0}`);
+    } catch (err) { toast(err.message); } finally { btn.disabled = false; }
   }
 
   function renderBidDetail(p) {
@@ -730,6 +821,7 @@
     $("#bid-check").addEventListener("click", () => startBidTask("check"));
     $("#bid-drafts").addEventListener("click", () => startBidTask("drafts"));
     $("#bid-export").addEventListener("click", () => exportBidDocx());
+    renderCompliance();
 
     if (!p.requirements.length) {
       $("#bid-reqs").innerHTML = p.status === "extracting" ? '<p class="muted small">正在抽取要求清单…</p>' : '<p class="muted small">暂无要求条目</p>';
@@ -790,9 +882,12 @@
 
   async function selectBidProject(id) {
     state.currentBid = id;
+    state.bidCompliance = null;
+    bidComplianceTries = 0;
     try {
       const project = await api("/bid/projects/" + id);
       renderBidDetail(project);
+      loadCompliance(id);
       loadBidProjects();
     } catch (err) { toast(err.message); }
   }
@@ -811,7 +906,7 @@
         if (project.status === "failed") { toast("解析失败：" + (project.error || "未知原因")); return; }
         if (announce === "check") toast("资质自查完成");
         if (announce === "drafts") toast("应答草稿生成完成");
-        if (announce === "extract") toast("解析完成：共 " + project.requirements.length + " 条要求");
+        if (announce === "extract") { toast("解析完成：共 " + project.requirements.length + " 条要求"); loadCompliance(id); }
       } catch (err) { bidPollTimer = setTimeout(tick, 3000); }
     };
     bidPollTimer = setTimeout(tick, 1200);
