@@ -1,4 +1,4 @@
-"""标书项目后台分析：抽取要求清单并落库，失败时把原因写回项目。
+"""标书项目后台分析：抽取要求清单、资质自查、应答草稿，失败时把原因写回项目。
 
 为什么放在后台任务里：
 - 一份 80 页的招标文件要 10~40 秒才能抽完，同步请求会拖住连接、容易触发网关超时；
@@ -8,12 +8,22 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
+from sqlalchemy.orm import attributes
 
 from app.config import Settings
+from app.core.bid.check import check_requirements, generate_draft
+from app.core.bid.constants import (
+    CATEGORY_LABELS,
+    MAX_DRAFT_ITEMS,
+    QUALIFICATION_LABELS,
+)
 from app.core.bid.extract import BidExtractionError, extract_requirements
-from app.db.models import BidProject, BidRequirement, utcnow
+from app.core.rag.embeddings import Embedder
+from app.core.rag.store import Hit, search_chunks
+from app.db.models import BidCheck, BidProject, BidRequirement, Qualification, utcnow
 from app.db.session import Database
 from app.services.audit import record_audit
 
@@ -87,4 +97,229 @@ async def _mark_failed(db: Database, project_id: str, *, user_id: str, ip: str, 
         await session.commit()
 
 
-__all__ = ["analyze_project"]
+def _requirement_dict(row: BidRequirement) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "category": row.category,
+        "category_label": CATEGORY_LABELS.get(row.category, row.category),
+        "title": row.title,
+        "detail": row.detail,
+        "mandatory": row.mandatory,
+        "section": row.section,
+        "score": row.score,
+    }
+
+
+def _qualification_dict(row: Qualification) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "category": row.category,
+        "category_label": QUALIFICATION_LABELS.get(row.category, row.category),
+        "issuer": row.issuer,
+        "cert_no": row.cert_no,
+        "level": row.level,
+        "holder": row.holder,
+        "valid_until": row.valid_until.isoformat() if row.valid_until else "",
+        "notes": row.notes,
+    }
+
+
+def set_state(project: BidProject, key: str, value: dict[str, Any]) -> None:
+    """改写 JSON 列后显式标记脏字段，否则 SQLAlchemy 不会生成 UPDATE。"""
+    summary = dict(project.summary or {})
+    summary[key] = value
+    project.summary = summary
+    attributes.flag_modified(project, "summary")
+
+
+async def run_checks(
+    *,
+    db: Database,
+    settings: Settings,
+    project_id: str,
+    user_id: str,
+    ip: str,
+) -> None:
+    """后台任务：资质自查。先读数据、再调模型、最后短事务落库，避免长时间占用连接。"""
+    try:
+        async with db.session() as session:
+            project = await session.get(BidProject, project_id)
+            if project is None:
+                return
+            rows = (
+                await session.execute(
+                    select(BidRequirement)
+                    .where(BidRequirement.project_id == project_id)
+                    .order_by(BidRequirement.ordinal)
+                )
+            ).scalars()
+            requirements = [_requirement_dict(row) for row in rows]
+            quals = (
+                await session.execute(select(Qualification).where(Qualification.tenant_id == project.tenant_id))
+            ).scalars()
+            qualifications = [_qualification_dict(row) for row in quals]
+        if not requirements:
+            raise BidExtractionError("项目还没有要求条目，请先等待解析完成")
+
+        results = await check_requirements(settings, requirements, qualifications)
+        counts = {
+            status: sum(1 for item in results.values() if item["status"] == status)
+            for status in ("satisfied", "missing", "uncertain", "manual")
+        }
+        counts["total"] = len(requirements)
+
+        async with db.session() as session:
+            project = await session.get(BidProject, project_id)
+            if project is None:
+                return
+            await session.execute(delete(BidCheck).where(BidCheck.project_id == project_id))
+            session.add_all(
+                [
+                    BidCheck(
+                        project_id=project_id,
+                        requirement_id=row["id"],
+                        status=results[row["id"]]["status"],
+                        reason=results[row["id"]]["reason"],
+                        matched_name=results[row["id"]]["matched_name"],
+                        confidence=results[row["id"]].get("confidence"),
+                    )
+                    for row in requirements
+                ]
+            )
+            set_state(
+                project,
+                "check",
+                {
+                    "state": "done",
+                    "at": utcnow().isoformat(),
+                    "counts": counts,
+                    "with_model": settings.llm_configured,
+                },
+            )
+            project.updated_at = utcnow()
+            await record_audit(
+                session,
+                action="bid.project_check",
+                tenant_id=project.tenant_id,
+                user_id=user_id,
+                resource_type="bid_project",
+                resource_id=project_id,
+                ip=ip,
+                detail={"counts": counts, "with_model": settings.llm_configured},
+            )
+            await session.commit()
+        logger.info("资质自查完成 project_id=%s counts=%s", project_id, counts)
+    except Exception as exc:  # noqa: BLE001 - 后台任务不能把异常抛给事件循环
+        logger.exception("资质自查失败 project_id=%s", project_id)
+        await _mark_state_failed(db, project_id, key="check", message=str(exc))
+
+
+async def run_drafts(
+    *,
+    db: Database,
+    settings: Settings,
+    embedder: Embedder,
+    project_id: str,
+    user_id: str,
+    ip: str,
+) -> None:
+    """后台任务：为评分项/资格条件逐条生成应答草稿（带知识库引用编号）。"""
+    try:
+        async with db.session() as session:
+            project = await session.get(BidProject, project_id)
+            if project is None:
+                return
+            tenant_id = project.tenant_id
+            rows = (
+                await session.execute(
+                    select(BidRequirement)
+                    .where(BidRequirement.project_id == project_id)
+                    .order_by(BidRequirement.ordinal)
+                )
+            ).scalars()
+            requirements = [_requirement_dict(row) for row in rows]
+        targets = [row for row in requirements if row["category"] in {"scoring", "qualification"}]
+        targets = targets[:MAX_DRAFT_ITEMS]
+        if not targets:
+            raise BidExtractionError("没有可生成草稿的评分项或资格条件")
+
+        generated = 0
+        failed = 0
+        for row in targets:
+            async with db.session() as session:
+                check = await session.scalar(select(BidCheck).where(BidCheck.requirement_id == row["id"]))
+                matched_name = check.matched_name if check else ""
+                query = f"{row['title']} {str(row['detail'])[:200]}"
+                try:
+                    hits: list[Hit] = await search_chunks(session, embedder, tenant_id=tenant_id, query=query, top_k=3)
+                except Exception:  # noqa: BLE001 - 检索失败不应阻断草稿生成
+                    logger.warning("草稿检索失败 requirement_id=%s", row["id"])
+                    hits = []
+            try:
+                draft = await generate_draft(settings, row, hits, matched_name)
+            except BidExtractionError as exc:
+                logger.warning("草稿生成失败 requirement_id=%s：%s", row["id"], exc)
+                failed += 1
+                continue
+            async with db.session() as session:
+                check = await session.scalar(select(BidCheck).where(BidCheck.requirement_id == row["id"]))
+                if check is None:
+                    check = BidCheck(
+                        project_id=project_id,
+                        requirement_id=row["id"],
+                        status="pending",
+                        matched_name=matched_name,
+                    )
+                    session.add(check)
+                check.draft = draft
+                await session.commit()
+            generated += 1
+
+        async with db.session() as session:
+            project = await session.get(BidProject, project_id)
+            if project is None:
+                return
+            set_state(
+                project,
+                "draft",
+                {
+                    "state": "done",
+                    "at": utcnow().isoformat(),
+                    "count": generated,
+                    "failed": failed,
+                },
+            )
+            project.updated_at = utcnow()
+            await record_audit(
+                session,
+                action="bid.project_draft",
+                tenant_id=project.tenant_id,
+                user_id=user_id,
+                resource_type="bid_project",
+                resource_id=project_id,
+                ip=ip,
+                detail={"generated": generated, "failed": failed},
+            )
+            await session.commit()
+        logger.info("应答草稿完成 project_id=%s generated=%s failed=%s", project_id, generated, failed)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("应答草稿失败 project_id=%s", project_id)
+        await _mark_state_failed(db, project_id, key="draft", message=str(exc))
+
+
+async def _mark_state_failed(db: Database, project_id: str, *, key: str, message: str) -> None:
+    async with db.session() as session:
+        project = await session.get(BidProject, project_id)
+        if project is None:
+            return
+        set_state(
+            project,
+            key,
+            {"state": "failed", "at": utcnow().isoformat(), "error": message[:500]},
+        )
+        project.updated_at = utcnow()
+        await session.commit()
+
+
+__all__ = ["analyze_project", "run_checks", "run_drafts"]

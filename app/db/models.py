@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -164,6 +165,7 @@ class BidProject(Base):
     requirements: Mapped[list[BidRequirement]] = relationship(
         back_populates="project", cascade="all, delete-orphan", order_by="BidRequirement.ordinal"
     )
+    checks: Mapped[list[BidCheck]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
 class BidRequirement(Base):
@@ -186,3 +188,51 @@ class BidRequirement(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     project: Mapped[BidProject] = relationship(back_populates="requirements")
+    check: Mapped[BidCheck | None] = relationship(
+        back_populates="requirement", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class Qualification(Base):
+    """投标人资质库：证书、业绩、人员、财务等可被招标要求比对的事实。"""
+
+    __tablename__ = "qualifications"
+    __table_args__ = (Index("ix_qualifications_tenant", "tenant_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    # certificate / performance / personnel / financial / other
+    category: Mapped[str] = mapped_column(String(20), default="certificate", nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    issuer: Mapped[str] = mapped_column(String(200), default="")
+    cert_no: Mapped[str] = mapped_column(String(120), default="")
+    level: Mapped[str] = mapped_column(String(80), default="")
+    holder: Mapped[str] = mapped_column(String(120), default="")
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class BidCheck(Base):
+    """一条招标要求的自查结果：是否满足、依据哪项资质、差额说明，以及应答草稿。"""
+
+    __tablename__ = "bid_checks"
+    __table_args__ = (
+        UniqueConstraint("requirement_id", name="uq_bid_checks_requirement"),
+        Index("ix_bid_checks_project", "project_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("bid_projects.id", ondelete="CASCADE"), index=True)
+    requirement_id: Mapped[str] = mapped_column(ForeignKey("bid_requirements.id", ondelete="CASCADE"), index=True)
+    # satisfied / missing / uncertain / manual / pending
+    status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    matched_name: Mapped[str] = mapped_column(String(200), default="")
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    draft: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    project: Mapped[BidProject] = relationship(back_populates="checks")
+    requirement: Mapped[BidRequirement] = relationship(back_populates="check")

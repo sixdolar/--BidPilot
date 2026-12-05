@@ -13,12 +13,12 @@
 ┌──────────────────────────────────────────────────────────┐
 │ 接入层  FastAPI 中间件：请求 ID、耗时、CORS、安全响应头、错误封装 │
 ├──────────────────────────────────────────────────────────┤
-│ 静态层  /console 单文件 Web 控制台（登录/对话/知识库/标书/管理台）  │
+│ 静态层  /console 单文件 Web 控制台（登录/对话/知识库/标书/资质库/管理台）  │
 ├──────────────────────────────────────────────────────────┤
-│ API 层  auth / sessions / chat / documents / bid / admin / health │
+│ API 层  auth / sessions / chat / documents / bid / qualifications / admin / health │
 │         依赖注入：DB 会话、当前用户、角色校验、限流            │
 ├──────────────────────────────────────────────────────────┤
-│ 领域层  LangGraph Agent、RAG 入库与检索、标书抽取、审计、口令与 JWT │
+│ 领域层  LangGraph Agent、RAG 检索、标书抽取、资质匹配与草稿、审计、JWT │
 ├──────────────────────────────────────────────────────────┤
 │ 数据层  SQLAlchemy Async ORM（SQLite / PostgreSQL）          │
 └──────────────────────────────────────────────────────────┘
@@ -90,6 +90,27 @@ POST /api/v1/chat {message, session_id?}
 
 抽取结果的业务修正都在 `normalize_payload` 里做，而不是散落在路由：分类只允许五类；含"废标/否决/投标无效"字样的条目强制归为废标条款并标记必选；评分项一律不算必选；同一句话换个说法重复输出时按正文指纹（含包含关系）合并。前端轮询间隔 1.5 秒，直到 `ready` / `failed`。
 
+### 3.5 资质自查与应答草稿
+
+```text
+POST /api/v1/bid/projects/{id}/check
+  → 项目必须 ready（否则 409）；summary.check.state = checking，返回 202
+  → 后台任务：读 requirements + 该租户全部 qualifications（两次独立短会话）
+  → 规则打底：程序性条款直接 manual；其余按词元覆盖率/精确率打分
+        score >= 0.50 → satisfied；0.28 ~ 0.50 → uncertain；否则 missing
+        命中证书但已过期 → uncertain（硬降级，模型不能改回 satisfied）
+  → 可选的模型复核：仅灰区/非程序性条目，一次批量返回 status/reason/matched
+  → 短事务：删旧 bid_checks → 批量插入 → summary.check={state,counts,with_model} → 审计
+
+POST /api/v1/bid/projects/{id}/drafts
+  → 目标：category ∈ {scoring, qualification} 的前 10 条
+  → 逐条：knowledge 检索 top3 → 模型生成 200–400 字应答（引用 [n]）
+  → 证据不足写"待补充："；营业执照/财务/社保/验收等未入库材料不允许写成"已具备"
+  → upsert bid_checks.draft，summary.draft={state,count,failed}
+```
+
+关键取舍：**规则先行、模型只做灰区复核**。资质是硬事实（证书号、有效期），让模型凭语义"觉得满足"会把过期证书判成合格；反过来纯规则又无法处理"ISO27001 认证范围是否覆盖系统集成"这类隐含条件，所以两者按上面的边界分工。自查与草稿都复用 202 + 轮询，理由同 3.4：单次模型调用 10–30 秒，不能占住 HTTP 连接。
+
 ## 4. 数据模型
 
 | 表 | 关键字段 | 关系 |
@@ -102,6 +123,8 @@ POST /api/v1/chat {message, session_id?}
 | `chunks` | document_id, tenant_id, ordinal, content, embedding(JSON) | N:1 document |
 | `bid_projects` | tenant_id, user_id, name, filename, status, summary(JSON), error | 1:N bid_requirements |
 | `bid_requirements` | project_id, category, title, detail, mandatory, section, page, score | N:1 project（级联删除） |
+| `qualifications` | tenant_id, category, name, cert_no, level, holder, valid_until(DATE), notes | 租户级共享事实 |
+| `bid_checks` | project_id, requirement_id(唯一), status, reason, matched_name, confidence, draft | N:1 project；1:1 requirement |
 | `audit_logs` | tenant_id, user_id, action, resource_*, status, ip, detail | 无外键（保留历史） |
 
 主键统一为 32 位 hex UUID 字符串，避免自增 ID 泄露规模。时间统一 UTC 存储，出参序列化为 `...Z`。
@@ -148,6 +171,7 @@ SQLite 连接建立时执行 `PRAGMA foreign_keys=ON / journal_mode=WAL / busy_t
 - **限流在进程内**：多副本时各自计数，仅作兜底；正式环境应换 Redis。
 - **向量检索为内存暴力扫描**：租户内 chunk 全量载入计算余弦，万级以内可接受；更大规模应接 pgvector / Milvus，并改为 ANN 索引。
 - **两类文件的解析策略不同**：知识库 RAG 只接受文本类文件（PDF/DOCX 需先转文本，保证切分与引用可追溯）；标书模块直接解析 PDF/DOCX 并在后台任务里抽取要求，失败会落 `error` 而不是静默空结果。
-- **标书模块是 P1**：只做"抽取 + 清单 + 去重分类"；资质库比对、逐条应答草稿、Word 导出、评分合规规则与公开标书评测集在 P2/P3。扫描件 PDF 无 OCR，首版只解析前 24000 字。
+- **标书模块目前是 P2**：抽取 + 清单 + 资质库 + 资格自查 + 应答草稿；Word 导出、评分合规规则引擎与公开标书评测集在 P3。扫描件 PDF 无 OCR，首版只解析前 24000 字。
+- **资质匹配用启发式而非向量**：按词元覆盖率/精确率打分，优点是结果可解释、能硬编码"过期不算满足"；代价是同义表述（"信息安全认证" vs "ISO27001"）召回不足，跨行业别名需要维护词表，灰区依赖模型复核。
 - **SSE 断线重连**：未实现 `Last-Event-ID` 续传，刷新后从消息表恢复历史。
 - **控制台为单文件纯文本渲染**：回答按纯文本展示（未接 Markdown），会话列表分页/搜索、刷新令牌与 SSO 尚未实现；作为"开箱即用"的运维与联调界面，生产可替换为独立前端。

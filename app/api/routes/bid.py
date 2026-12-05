@@ -1,4 +1,4 @@
-"""标书助手接口：上传招标文件、后台抽取要求清单、查看与删除项目。"""
+"""标书助手接口：上传招标文件、后台抽取要求清单、资质自查、生成应答草稿。"""
 
 from __future__ import annotations
 
@@ -13,14 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser, client_ip, get_current_user, get_db, get_settings_dep
 from app.config import Settings
 from app.core.bid import service
+from app.core.bid.check import status_label
 from app.core.bid.constants import CATEGORY_LABELS
 from app.core.bid.extract import BidFileError, extract_text
-from app.db.models import BidProject, BidRequirement, new_id
+from app.db.models import BidCheck, BidProject, BidRequirement, new_id, utcnow
 from app.schemas.bid import (
     BidProjectCreateResponse,
     BidProjectDetail,
     BidProjectOut,
     BidRequirementOut,
+    BidTaskResponse,
 )
 from app.services.audit import record_audit
 
@@ -28,9 +30,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/bid", tags=["标书助手"])
 
 
-def _requirement_out(row: BidRequirement) -> BidRequirementOut:
-    return BidRequirementOut.model_validate(row).model_copy(
-        update={"category_label": CATEGORY_LABELS.get(row.category, "其他要求")}
+def _requirement_out(row: BidRequirement, check: BidCheck | None) -> BidRequirementOut:
+    base = BidRequirementOut.model_validate(row)
+    return base.model_copy(
+        update={
+            "category_label": CATEGORY_LABELS.get(row.category, "其他要求"),
+            "status": check.status if check else "pending",
+            "status_label": status_label(check.status) if check else "待自查",
+            "reason": check.reason if check else "",
+            "matched_name": check.matched_name if check else "",
+            "draft": check.draft if check else "",
+        }
     )
 
 
@@ -135,12 +145,92 @@ async def get_project(
             select(BidRequirement).where(BidRequirement.project_id == project_id).order_by(BidRequirement.ordinal)
         )
     ).scalars()
+    check_rows = (await db.execute(select(BidCheck).where(BidCheck.project_id == project_id))).scalars()
+    checks = {row.requirement_id: row for row in check_rows}
     summary = dict(project.summary or {})
     return BidProjectDetail(
         **BidProjectOut.model_validate(project).model_dump(),
-        requirements=[_requirement_out(row) for row in rows],
+        requirements=[_requirement_out(row, checks.get(row.id)) for row in rows],
         counts=summary.get("counts") or {},
+        check=summary.get("check") or {},
+        draft=summary.get("draft") or {},
     )
+
+
+@router.post(
+    "/projects/{project_id}/check",
+    response_model=BidTaskResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_check(
+    project_id: str,
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
+) -> BidTaskResponse:
+    """资质自查：规则匹配打底，配置了模型时再让模型复核灰区。"""
+    project = await _get_owned_project(db, project_id, user.tenant_id)
+    if project.status != "ready":
+        raise HTTPException(status_code=409, detail="要求清单尚未解析完成，请稍候再自查")
+    service.set_state(project, "check", {"state": "checking", "at": utcnow().isoformat()})
+    project.updated_at = utcnow()
+    await db.commit()
+
+    task = asyncio.create_task(
+        service.run_checks(
+            db=request.app.state.db,
+            settings=settings,
+            project_id=project_id,
+            user_id=user.id,
+            ip=client_ip(request),
+        )
+    )
+    request.app.state.background_tasks.add(task)
+    task.add_done_callback(request.app.state.background_tasks.discard)
+    return BidTaskResponse(state="checking", message="正在对照资质库自查，通常需要几秒到半分钟")
+
+
+@router.post(
+    "/projects/{project_id}/drafts",
+    response_model=BidTaskResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_drafts(
+    project_id: str,
+    request: Request,
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
+) -> BidTaskResponse:
+    """逐条生成应答草稿：以知识库检索结果为依据，并标注引用编号。"""
+    project = await _get_owned_project(db, project_id, user.tenant_id)
+    if project.status != "ready":
+        raise HTTPException(status_code=409, detail="要求清单尚未解析完成，请稍候再生成草稿")
+    service.set_state(project, "draft", {"state": "drafting", "at": utcnow().isoformat()})
+    project.updated_at = utcnow()
+    await db.commit()
+
+    task = asyncio.create_task(
+        service.run_drafts(
+            db=request.app.state.db,
+            settings=settings,
+            embedder=request.app.state.embedder,
+            project_id=project_id,
+            user_id=user.id,
+            ip=client_ip(request),
+        )
+    )
+    request.app.state.background_tasks.add(task)
+    task.add_done_callback(request.app.state.background_tasks.discard)
+    return BidTaskResponse(state="drafting", message="正在生成应答草稿，每条约需几秒")
+
+
+async def _get_owned_project(db: AsyncSession, project_id: str, tenant_id: str) -> BidProject:
+    project = await db.scalar(select(BidProject).where(BidProject.id == project_id, BidProject.tenant_id == tenant_id))
+    if project is None:
+        raise HTTPException(status_code=404, detail="标书项目不存在")
+    return project
 
 
 @router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

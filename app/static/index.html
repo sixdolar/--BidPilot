@@ -171,6 +171,10 @@
   .tag { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eef1f8; }
   .tag.ok { background: #e6f5ef; color: var(--ok); }
   .tag.off { background: #fdecea; color: var(--err); }
+  .tag.warn { background: #fff6e5; color: #b7791f; }
+  .tag.info { background: #e8f0fe; color: #3457d5; }
+  .req .draft { white-space: pre-wrap; background: #f8fafc; border: 1px solid #eef2f8; border-radius: 8px; padding: 8px 10px; margin-top: 8px; line-height: 1.7; color: #33415c; }
+  .req .check-note { margin-top: 6px; font-size: 12px; color: var(--muted); }
   .toast {
     position: fixed; right: 20px; bottom: 20px; background: #1f2430; color: #fff;
     padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(8px);
@@ -232,6 +236,7 @@
         <button class="tab active" data-tab="chat">对话</button>
         <button class="tab" data-tab="docs">知识库</button>
         <button class="tab" data-tab="bid">标书</button>
+        <button class="tab" data-tab="quals">资质库</button>
         <button class="tab" data-tab="admin">管理台</button>
       </div>
 
@@ -299,6 +304,36 @@
                 <div id="bid-reqs"></div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- 资质库 -->
+        <section id="tab-quals" class="hidden">
+          <div class="card">
+            <div class="card-head">添加资质</div>
+            <div class="card-body">
+              <div class="row wrap">
+                <select id="qual-category" style="padding:9px 12px;border:1px solid var(--border);border-radius:10px">
+                  <option value="certificate">资质证书</option>
+                  <option value="performance">业绩案例</option>
+                  <option value="personnel">人员证书</option>
+                  <option value="financial">财务与信用</option>
+                  <option value="other">其他</option>
+                </select>
+                <input id="qual-name" placeholder="名称，如 ISO 27001 信息安全管理体系认证" style="flex:1;min-width:240px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <input id="qual-cert-no" placeholder="证书编号（可选）" style="width:180px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <input id="qual-level" placeholder="等级/范围（可选）" style="width:170px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <input id="qual-holder" placeholder="持有人/公司（可选）" style="width:180px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <input id="qual-issuer" placeholder="颁发机构（可选）" style="width:180px;padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <input id="qual-valid" type="date" title="有效期至，留空表示长期有效" style="padding:9px 12px;border:1px solid var(--border);border-radius:10px" />
+                <button class="btn primary" id="qual-add">添加</button>
+              </div>
+              <p class="muted small">资质库是资格自查的唯一事实来源；有效期留空表示长期有效，已过期资质在自查中会被判为"待确认"。</p>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div class="card-head">资质列表 <span class="muted small" id="qual-count"></span></div>
+            <div class="card-body tight"><div id="qual-list"></div></div>
           </div>
         </section>
 
@@ -650,6 +685,20 @@
     } catch (err) { toast(err.message); }
   }
 
+  const CHECK_LABEL = { satisfied: "已满足", missing: "缺失", uncertain: "待确认", manual: "人工核对", pending: "待自查" };
+  const CHECK_TAG = { satisfied: "ok", missing: "off", uncertain: "warn", manual: "info", pending: "" };
+
+  function bidTaskLine(check, draft) {
+    const parts = [];
+    if (check.state === "checking") parts.push("资质自查中…");
+    if (check.state === "failed") parts.push("自查失败：" + (check.error || "未知原因"));
+    if (check.state === "done") parts.push(check.with_model ? "自查完成（规则 + 模型复核）" : "自查完成（规则匹配）");
+    if (draft.state === "drafting") parts.push("草稿生成中…");
+    if (draft.state === "failed") parts.push("草稿生成失败：" + (draft.error || "未知原因"));
+    if (draft.state === "done") parts.push("草稿完成 " + (draft.count || 0) + " 条" + (draft.failed ? "，失败 " + draft.failed + " 条" : ""));
+    return parts.join(" · ");
+  }
+
   function renderBidDetail(p) {
     $("#bid-status").textContent = p.status === "extracting" ? "解析中…" : "";
     if (p.status === "failed") {
@@ -659,27 +708,59 @@
     }
     const s = p.summary || {};
     const counts = p.counts || {};
+    const check = p.check || {};
+    const draft = p.draft || {};
+    const checkCounts = check.counts || {};
     const meta = [["买方", s.buyer], ["预算", s.budget], ["截止", s.deadline]]
       .filter(([, value]) => value).map(([key, value]) => `${key}：${esc(value)}`).join(" · ");
+    const checkChips = check.state === "done"
+      ? `<div class="row wrap" style="margin:6px 0 0">${["satisfied", "missing", "uncertain", "manual"]
+          .map((key) => `<span class="tag ${CHECK_TAG[key]}">${CHECK_LABEL[key]} ${checkCounts[key] || 0}</span>`).join("")}</div>`
+      : "";
     $("#bid-summary").innerHTML =
       (meta ? `<div class="small muted">${meta}</div>` : "") +
       `<div class="row wrap" style="margin:10px 0">${BID_ORDER.map((c) => `<span class="chip">${BID_LABELS[c]} ${counts[c] || 0}</span>`).join("")}</div>` +
+      `<div class="row wrap" style="margin:10px 0">
+        <button class="btn" id="bid-check">资质自查</button>
+        <button class="btn primary" id="bid-drafts">生成应答草稿</button>
+        <span class="muted small" id="bid-task">${esc(bidTaskLine(check, draft))}</span>
+      </div>` + checkChips +
       (s.truncated ? '<p class="small muted">文档较长，本次只解析了前 24000 字。</p>' : "");
+    $("#bid-check").addEventListener("click", () => startBidTask("check"));
+    $("#bid-drafts").addEventListener("click", () => startBidTask("drafts"));
+
     if (!p.requirements.length) {
       $("#bid-reqs").innerHTML = p.status === "extracting" ? '<p class="muted small">正在抽取要求清单…</p>' : '<p class="muted small">暂无要求条目</p>';
       return;
     }
-    $("#bid-reqs").innerHTML = p.requirements.map((r) =>
-      `<div class="req" style="border-left-color:${BID_COLORS[r.category] || "#cbd5e1"}">
+    $("#bid-reqs").innerHTML = p.requirements.map((r) => {
+      const statusTag = r.status && r.status !== "pending"
+        ? `<span class="tag ${CHECK_TAG[r.status] || ""}">${esc(r.status_label || CHECK_LABEL[r.status] || "")}</span>` : "";
+      const note = r.status && r.status !== "pending"
+        ? `<div class="check-note">${r.matched_name ? (r.status === "satisfied" ? "命中资质：" : "最接近：") + esc(r.matched_name) + "，" : ""}${esc(r.reason || "")}</div>` : "";
+      return `<div class="req" style="border-left-color:${BID_COLORS[r.category] || "#cbd5e1"}">
         <div class="head">
           <span class="tag">${esc(r.category_label || BID_LABELS[r.category] || r.category)}</span>
           <strong>${esc(r.title)}</strong>
           ${r.mandatory ? '<span class="tag off">必须响应</span>' : ""}
+          ${statusTag}
           <span class="muted small">${esc([r.section, r.page ? `第 ${r.page} 页` : ""].filter(Boolean).join(" · "))}</span>
           ${r.score != null ? `<span class="tag ok">${r.score} 分</span>` : ""}
         </div>
         <div class="detail">${esc(r.detail)}</div>
-      </div>`).join("");
+        ${note}
+        ${r.draft ? `<div class="draft">${esc(r.draft)}</div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  async function startBidTask(kind) {
+    if (!state.currentBid) return;
+    try {
+      const res = await api("/bid/projects/" + state.currentBid + "/" + kind, { method: "POST" });
+      toast(res.message || "已提交后台任务");
+      pollBidProject(state.currentBid, kind);
+    } catch (err) { toast(err.message); }
   }
 
   async function selectBidProject(id) {
@@ -691,15 +772,21 @@
     } catch (err) { toast(err.message); }
   }
 
-  function pollBidProject(id) {
+  function pollBidProject(id, announce) {
     clearTimeout(bidPollTimer);
     const tick = async () => {
       try {
         const project = await api("/bid/projects/" + id);
         if (state.currentBid === id) renderBidDetail(project);
         loadBidProjects();
-        if (project.status === "extracting") { bidPollTimer = setTimeout(tick, 1500); return; }
-        toast(project.status === "ready" ? "解析完成：共 " + project.requirements.length + " 条要求" : "解析失败：" + (project.error || ""));
+        const busy = project.status === "extracting"
+          || (project.check && project.check.state === "checking")
+          || (project.draft && project.draft.state === "drafting");
+        if (busy) { bidPollTimer = setTimeout(tick, 1500); return; }
+        if (project.status === "failed") { toast("解析失败：" + (project.error || "未知原因")); return; }
+        if (announce === "check") toast("资质自查完成");
+        if (announce === "drafts") toast("应答草稿生成完成");
+        if (announce === "extract") toast("解析完成：共 " + project.requirements.length + " 条要求");
       } catch (err) { bidPollTimer = setTimeout(tick, 3000); }
     };
     bidPollTimer = setTimeout(tick, 1200);
@@ -719,7 +806,58 @@
       $("#bid-file").value = ""; $("#bid-name").value = "";
       await loadBidProjects();
       await selectBidProject(project.id);
-      pollBidProject(project.id);
+      pollBidProject(project.id, "extract");
+    } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+  });
+
+  /* ---------------- 资质库 ---------------- */
+  const QUAL_LABELS = { certificate: "资质证书", performance: "业绩案例", personnel: "人员证书", financial: "财务与信用", other: "其他" };
+
+  async function loadQuals() {
+    try {
+      const rows = await api("/qualifications");
+      $("#qual-count").textContent = rows.length ? `共 ${rows.length} 条` : "";
+      const box = $("#qual-list");
+      if (!rows.length) {
+        box.innerHTML = '<p class="muted small" style="padding:12px">资质库为空。先添加证书、业绩与人员，才能做资格自查。</p>';
+        return;
+      }
+      box.innerHTML = rows.map((q) => `
+        <div class="doc-item">
+          <span class="name" title="${esc(q.name)}">${esc(q.name)}
+            <span class="muted small">${esc(QUAL_LABELS[q.category] || q.category)}${q.level ? " · " + esc(q.level) : ""}${q.cert_no ? " · " + esc(q.cert_no) : ""}</span>
+          </span>
+          <span class="muted small">${q.valid_until ? "有效期至 " + esc(q.valid_until) : "长期有效"}</span>
+          ${q.expired ? '<span class="tag off">已过期</span>' : ""}
+          <button class="btn danger" data-delqual="${esc(q.id)}">删除</button>
+        </div>`).join("");
+      box.querySelectorAll("[data-delqual]").forEach((btn) => btn.addEventListener("click", async () => {
+        if (!confirm("删除这条资质？")) return;
+        try { await api("/qualifications/" + btn.dataset.delqual, { method: "DELETE" }); loadQuals(); }
+        catch (err) { toast(err.message); }
+      }));
+    } catch (err) { toast(err.message); }
+  }
+
+  $("#qual-add").addEventListener("click", async () => {
+    const name = $("#qual-name").value.trim();
+    if (!name) { toast("请填写资质名称"); return; }
+    const payload = {
+      category: $("#qual-category").value,
+      name,
+      cert_no: $("#qual-cert-no").value.trim(),
+      level: $("#qual-level").value.trim(),
+      holder: $("#qual-holder").value.trim(),
+      issuer: $("#qual-issuer").value.trim(),
+      valid_until: $("#qual-valid").value || null,
+    };
+    const btn = $("#qual-add");
+    btn.disabled = true;
+    try {
+      await api("/qualifications", { method: "POST", body: JSON.stringify(payload) });
+      toast("已添加：" + name);
+      ["#qual-name", "#qual-cert-no", "#qual-level", "#qual-holder", "#qual-issuer", "#qual-valid"].forEach((sel) => { $(sel).value = ""; });
+      loadQuals();
     } catch (err) { toast(err.message); } finally { btn.disabled = false; }
   });
 
@@ -778,10 +916,11 @@
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
-      ["chat", "docs", "bid", "admin"].forEach((name) => $("#tab-" + name).classList.toggle("hidden", name !== tab.dataset.tab));
+      ["chat", "docs", "bid", "quals", "admin"].forEach((name) => $("#tab-" + name).classList.toggle("hidden", name !== tab.dataset.tab));
       if (tab.dataset.tab === "admin" && ["owner", "admin"].includes(state.user?.role)) { loadStats(); loadUsers(); loadAudits(); }
       if (tab.dataset.tab === "docs") loadDocs();
       if (tab.dataset.tab === "bid") loadBidProjects();
+      if (tab.dataset.tab === "quals") loadQuals();
     });
   });
 

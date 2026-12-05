@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import httpx
 from playwright.sync_api import sync_playwright
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -20,6 +21,61 @@ if hasattr(sys.stdout, "reconfigure"):
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
+
+QUALS = [
+    {
+        "category": "certificate",
+        "name": "ISO 27001 信息安全管理体系认证证书",
+        "cert_no": "IS-2025-0815",
+        "level": "认证范围：软件开发与运维",
+        "holder": "示例企业",
+        "issuer": "中国质量认证中心",
+        "valid_until": "2027-08-15",
+    },
+    {
+        "category": "certificate",
+        "name": "CMMI 三级认证",
+        "cert_no": "CMMI-3-2024",
+        "level": "成熟度三级",
+        "holder": "示例企业",
+        "issuer": "CMMI Institute",
+        "valid_until": "2027-05-01",
+    },
+    {
+        "category": "performance",
+        "name": "某市政务云平台建设项目（合同额 486 万元）",
+        "level": "2024 年",
+        "holder": "示例企业",
+        "valid_until": None,
+    },
+    {
+        "category": "personnel",
+        "name": "PMP 项目管理专业人士",
+        "holder": "张伟",
+        "issuer": "PMI",
+        "valid_until": "2027-03-01",
+    },
+    {
+        "category": "certificate",
+        "name": "信息安全管理体系旧版认证",
+        "cert_no": "IS-2021-0001",
+        "holder": "示例企业",
+        "valid_until": "2024-01-31",
+    },
+]
+
+
+def seed_qualifications(base_url: str, email: str, password: str) -> None:
+    """通过 API 补齐演示资质，保证截图里资质库为空也能一次跑通。"""
+    with httpx.Client(base_url=base_url, timeout=30) as client:
+        token = client.post("/api/v1/auth/login", json={"email": email, "password": password}).json()["access_token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        existing = {row["name"] for row in client.get("/api/v1/qualifications").json()}
+        for item in QUALS:
+            if item["name"] not in existing:
+                client.post("/api/v1/qualifications", json=item)
+        total = len(client.get("/api/v1/qualifications").json())
+        print(f"资质库：{total} 条")
 
 
 def main() -> int:
@@ -30,6 +86,7 @@ def main() -> int:
     parser.add_argument("--headed", action="store_true")
     args = parser.parse_args()
 
+    seed_qualifications(args.base_url, args.email, args.password)
     DATA.mkdir(exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=not args.headed)
@@ -82,20 +139,55 @@ def main() -> int:
         print(f"知识库检索命中：{len(hits)} 条")
         page.screenshot(path=str(DATA / "ui-docs.png"), full_page=False)
 
-        # 标书：上传招标文件 → 等真实模型抽取 → 截图要求清单
+        # 标书：优先复用已解析项目，没有就上传一份 → 等真实模型抽取 → 截图要求清单
         page.click(".tab[data-tab='bid']")
         page.wait_for_timeout(400)
         tender = DATA / "tender_sample.docx"
         if not tender.exists():
             subprocess.run([sys.executable, str(ROOT / "scripts" / "make_tender_sample.py")], check=True)
-        page.set_input_files("#bid-file", str(tender))
-        page.fill("#bid-name", "政务云数据中台（二期）")
-        page.click("#bid-upload")
+        existing = page.query_selector("#bid-list .doc-item[data-bid]")
+        if existing:
+            existing.click()
+        else:
+            page.set_input_files("#bid-file", str(tender))
+            page.fill("#bid-name", "政务云数据中台（二期）")
+            page.click("#bid-upload")
         page.wait_for_selector("#bid-reqs .req", timeout=180000)
         page.wait_for_timeout(3200)
         reqs = len(page.query_selector_all("#bid-reqs .req"))
         print(f"标书：抽取到 {reqs} 条要求")
         page.screenshot(path=str(DATA / "ui-bid.png"), full_page=False)
+
+        # 资质自查 + 应答草稿（真实模型，耗时取决于条目数）
+        page.click("#bid-check")
+        page.wait_for_function(
+            "() => (document.querySelector('#bid-task')?.textContent || '').includes('自查完成')",
+            timeout=180000,
+        )
+        page.wait_for_timeout(600)
+        tags = [el.inner_text() for el in page.query_selector_all("#bid-summary .tag")]
+        print("自查结果：" + " / ".join(tags))
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(DATA / "ui-bid-check.png"), full_page=False)
+
+        page.click("#bid-drafts")
+        page.wait_for_function(
+            "() => (document.querySelector('#bid-task')?.textContent || '').includes('草稿完成')",
+            timeout=420000,
+        )
+        print("草稿：" + page.inner_text("#bid-task"))
+        first_draft = page.query_selector("#bid-reqs .draft")
+        if first_draft:
+            first_draft.scroll_into_view_if_needed()
+            page.wait_for_timeout(500)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(DATA / "ui-bid-draft.png"), full_page=False)
+
+        page.click(".tab[data-tab='quals']")
+        page.wait_for_timeout(3600)
+        quals = len(page.query_selector_all("#qual-list .doc-item"))
+        print(f"资质库：{quals} 条")
+        page.screenshot(path=str(DATA / "ui-quals.png"), full_page=False)
 
         page.click(".tab[data-tab='admin']")
         page.wait_for_timeout(1300)
