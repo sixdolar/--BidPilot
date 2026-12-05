@@ -19,11 +19,23 @@ async def healthz() -> dict[str, str]:
 
 @router.get("/readyz")
 async def readyz(request: Request) -> JSONResponse:
+    checks: dict[str, str] = {}
+    healthy = True
     try:
         await request.app.state.db.ping()
+        checks["database"] = "ok"
     except Exception as exc:  # noqa: BLE001
-        return JSONResponse(status_code=503, content={"status": "unavailable", "detail": str(exc)})
-    return JSONResponse(status_code=200, content={"status": "ready"})
+        checks["database"] = f"error: {exc}"
+        healthy = False
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    backend = getattr(limiter, "backend", "memory")
+    checks["rate_limiter"] = backend
+    if getattr(limiter, "_degraded", False):
+        # Redis 掉了但请求仍可服务：标记降级而不是摘流量
+        checks["rate_limiter"] = f"{backend} (degraded)"
+    if not healthy:
+        return JSONResponse(status_code=503, content={"status": "unavailable", "checks": checks})
+    return JSONResponse(status_code=200, content={"status": "ready", "checks": checks})
 
 
 @router.get("/metrics", response_class=PlainTextResponse)

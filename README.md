@@ -64,7 +64,9 @@ uvicorn app.main:app --reload --port 8088
 | `APP_NAME` | `标航 BidPilot` | 服务名 |
 | `ENVIRONMENT` | `dev` | `dev` / `test` / `prod`；`prod` 会强制校验密钥与 CORS |
 | `SECRET_KEY` | 开发占位值 | JWT 签名密钥，生产必须换成随机值 |
-| `DATABASE_URL` | `sqlite+aiosqlite:///./data/agent.db` | 异步连接串，可换 PostgreSQL |
+| `DATABASE_URL` | `sqlite+aiosqlite:///./data/agent.db` | 异步连接串，可换 `postgresql+asyncpg://…` |
+| `AUTO_CREATE_TABLES` | 空（dev/test 建、prod 不建） | 生产必须为 `false`，schema 交给 Alembic |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `5` / `10` | PostgreSQL 连接池（SQLite 忽略） |
 | `LLM_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容网关地址 |
 | `LLM_API_KEY` | 空 | 为空时使用 Mock 模型 |
 | `LLM_MODEL` | `deepseek-chat` | 模型名 |
@@ -78,6 +80,9 @@ uvicorn app.main:app --reload --port 8088
 | `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | `800` / `120` | 切分粒度 |
 | `RAG_TOP_K` / `RAG_MAX_UPLOAD_MB` | `4` / `5` | 检索条数与上传大小上限 |
 | `RATE_LIMIT_PER_MINUTE` | `60` | 单用户每分钟对话次数 |
+| `RATE_LIMIT_BACKEND` | `auto` | `auto`/`memory`/`redis`；有 `REDIS_URL` 时优先 Redis |
+| `REDIS_URL` | 空 | 多副本限流共享计数；留空退化为进程内 |
+| `REDIS_TIMEOUT_SECONDS` | `1.5` | Redis 连接/命令超时，超时即降级 |
 | `BID_MAX_UPLOAD_MB` | `20` | 招标文件上传大小上限 |
 
 ## API 一览
@@ -130,7 +135,7 @@ SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（
 ## 验证
 
 ```bash
-pytest                                    # 59 项测试（接口 + 标书规则 + 评测指标，离线 Mock 模型）
+pytest                                    # 68 项测试（接口 + 标书规则 + 评测指标 + 限流/迁移，SQLite 与 PostgreSQL 双跑）
 ruff check app tests scripts              # 静态检查
 python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
 python scripts/load_test.py --total 200 --concurrency 20        # 并发压测（输出 p50/p95/p99）
@@ -197,7 +202,7 @@ python scripts/eval_bid.py          # 跑 eval/cases 下全部用例，报告写
                                  ├─ API 层   auth / sessions / chat / documents / bid / qualifications / admin / health
                                  ├─ 服务层   LangGraph Agent（工具循环）、RAG 入库与检索、标书解析、资质自查、草稿生成、合规规则判定、审计
                                  ├─ 核心层   security、timeutil、embeddings、chunking、tools、bid 抽取与规则匹配
-                                 └─ 数据层   SQLAlchemy Async + SQLite（可换 PostgreSQL）
+                                 └─ 数据层   SQLAlchemy Async + SQLite / PostgreSQL（Alembic 迁移）
 ```
 
 目录结构：
@@ -214,16 +219,20 @@ python scripts/eval_bid.py          # 跑 eval/cases 下全部用例，报告写
 │   │   └── timeutil.py   # 时区解析与兜底
 │   ├── db/               # ORM 模型、异步会话、初始化
 │   ├── schemas/          # Pydantic 出入参
-│   ├── services/         # 审计、限流
+│   ├── services/         # 审计、限流（memory / redis 双后端）
 │   ├── static/           # Web 控制台（单文件，零构建）
 │   ├── config.py         # 配置与生产校验
 │   ├── logging_setup.py
 │   └── main.py           # 应用装配
-├── scripts/              # 冒烟、UI 自检、导出/模型探针、压测、招标文件样例生成
+├── migrations/           # Alembic 迁移（版本化 schema）
+├── eval/                 # 标书评测用例、报告与说明
+├── scripts/              # 冒烟、UI 自检、导出/模型探针、压测、招标文件样例生成、容器入口
 ├── tests/                # pytest 端到端用例
 ├── docs/
 │   ├── screenshots/      # 控制台、标书解析、资质自查、草稿与导出效果截图
 │   └── learning/         # 学习路线、代码导读、踩坑记录、部署与面试材料
+├── .github/workflows/    # CI：lint + SQLite 测试 + PostgreSQL/Redis 迁移与测试
+├── alembic.ini
 ├── Dockerfile
 ├── docker-compose.yml
 └── pyproject.toml
@@ -246,30 +255,35 @@ python scripts/eval_bid.py          # 跑 eval/cases 下全部用例，报告写
 ## 生产部署
 
 ```bash
-docker compose up -d --build        # 读取 .env，SQLite 数据落在具名卷
+cp .env.example .env                # 修改 SECRET_KEY / POSTGRES_PASSWORD / 模型配置
+docker compose up -d --build        # postgres + redis + agent，entrypoint 自动 alembic upgrade head
 ```
 
 要点：
 
-- 数据库换 PostgreSQL（`DATABASE_URL=postgresql+asyncpg://...`）并配置连接池；当前用 `create_all` 建表，演进阶段建议引入 Alembic 迁移
+- **数据库**：默认 PostgreSQL 17（`DATABASE_URL=postgresql+asyncpg://...`），连接池 `DB_POOL_SIZE`/`DB_MAX_OVERFLOW`；schema 由 Alembic 管理，`ENVIRONMENT=prod` 下不会自动建表
+- **迁移**：容器启动时 `scripts/docker-entrypoint.sh` 先跑 `alembic upgrade head` 再启动应用；迁移失败会直接退出，避免"表结构不对但服务还在跑"
+- **限流**：`REDIS_URL` 存在时自动用 Redis 固定窗口，多副本共享计数；Redis 故障时自动降级为进程内限流并打一条告警，`/readyz` 会标记 `rate_limiter: redis (degraded)`
 - 由网关/Ingress 终止 TLS；`SECRET_KEY` 使用 32 字节以上随机值，`ENVIRONMENT=prod` 会拒绝默认密钥与 `CORS_ORIGINS=*`
-- 多副本部署时把进程内限流替换为 Redis 实现；会话与消息已全部落库，服务本身无状态
+- 会话与消息已全部落库，服务本身无状态，可直接水平扩容
 - 生产环境配置 `EMBEDDING_BASE_URL` 使用真实向量模型；本地哈希向量只适合开发与测试
 - 配置 `HTTP_TOOL_ALLOWED_HOSTS` 白名单，禁止模型访问内网
 - 采集 `/metrics` 接入 Prometheus；日志为单行 JSON，可直接进 ELK/Loki
 
+不用容器也可以：`alembic upgrade head && uvicorn app.main:app --workers 2`（详见 [部署手册](docs/learning/03-部署上线手册.md)）。
+
 ## 已知限制与路线图
 
-- 没有 Alembic 迁移：模型变更需手工迁移或重建库（开发期 `data/agent.db` 可直接删除重建）
-- 限流与部分指标是进程内实现，多副本需外部化
+- 迁移只维护了一条初始 revision；后续模型变更需要 `alembic revision --autogenerate` 并人工 review
 - 控制台按纯文本渲染回答，未接入 Markdown 渲染；无刷新令牌与 SSO
 - 文档重复上传会生成重复向量，后续可按内容哈希去重
-- 标书模块目前是 P4（解析 + 资质库 + 自查 + 草稿 + 合规规则 + Word 导出）：评分办法的"隐含规则"与公开标书评测集仍在路线图中
+- 标书模块目前是 P5（解析 + 资质库 + 自查 + 草稿 + 合规规则 + Word 导出 + 离线评测）：评测集是 3 份合成标书，真实标书需按 `eval/README.md` 补充
 - 合规规则只覆盖最高限价、工期、有效期、质保、保证金五类数值约束，金额口径依赖模型抽取与"≤1000 视为万元"的兜底换算；复杂计价公式仍需人工
 - 资质匹配是"词元覆盖率 + 精确率"的启发式打分，跨行业别名与隐含条件仍需人工复核；导出的 Word 是底稿，不含自动排版与签章
 - 扫描件 PDF 没有 OCR；单份招标文件首版只解析前 24000 字，超长需先拆分
-- Dockerfile / compose 已提供，但本机无 Docker 环境，未做镜像构建验证
+- Dockerfile / compose 已提供，但本机无 Docker 环境，未做镜像构建验证；CI 会在 PostgreSQL + Redis 服务上跑迁移与测试
 
 ## 许可
 
 内部示例项目，按需取用。
+

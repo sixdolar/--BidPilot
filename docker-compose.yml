@@ -1,26 +1,65 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bidpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bidpilot}
+      POSTGRES_DB: bidpilot
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bidpilot -d bidpilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
   agent:
     build: .
-    image: enterprise-agent:latest
+    image: bidpilot:latest
     env_file:
       - .env
     environment:
       ENVIRONMENT: prod
-      DATABASE_URL: sqlite+aiosqlite:////app/data/agent.db
+      DATABASE_URL: postgresql+asyncpg://bidpilot:${POSTGRES_PASSWORD:-bidpilot}@postgres:5432/bidpilot
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_BACKEND: redis
+      # 生产由 entrypoint 跑迁移，应用本身不再 create_all
+      AUTO_CREATE_TABLES: "false"
     ports:
       - "8088:8088"
     volumes:
       - agent-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8088/healthz').status == 200 else 1)"
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8088/readyz').status == 200 else 1)"
       interval: 30s
       timeout: 3s
+      start_period: 20s
       retries: 3
 
 volumes:
   agent-data:
+  pg-data:
+  redis-data:

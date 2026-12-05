@@ -14,8 +14,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # 品牌改名前的默认名；老 .env 里若写着它，启动时自动迁移到新名字。
 LEGACY_APP_NAMES = {"企业级 Agent 平台": "标航 BidPilot"}
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-
 
 class Settings(BaseSettings):
     """应用配置。字段名大写即环境变量名（大小写不敏感）。"""
@@ -38,6 +36,10 @@ class Settings(BaseSettings):
 
     # ---------- 数据库 ----------
     database_url: str = "sqlite+aiosqlite:///./data/agent.db"
+    # None=按环境推断：dev/test 自动建表，prod 只跑迁移（alembic upgrade head）
+    auto_create_tables: bool | None = None
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
 
     # ---------- 大模型（OpenAI 兼容）----------
     llm_base_url: str = "https://api.deepseek.com/v1"
@@ -71,11 +73,43 @@ class Settings(BaseSettings):
 
     # ---------- 限流 ----------
     rate_limit_per_minute: int = 60
+    # auto=有 REDIS_URL 就用 Redis，否则进程内；memory/redis 可强制指定
+    rate_limit_backend: Literal["auto", "memory", "redis"] = "auto"
+    redis_url: str = ""
+    redis_timeout_seconds: float = 1.5
 
     # ---------- 派生属性 ----------
     @property
     def is_prod(self) -> bool:
         return self.environment == "prod"
+
+    @property
+    def database_backend(self) -> Literal["sqlite", "postgresql"]:
+        return "postgresql" if self.database_url.startswith("postgresql") else "sqlite"
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.database_backend == "postgresql"
+
+    @property
+    def should_create_tables(self) -> bool:
+        """开发/测试自动建表；生产只认 Alembic 迁移，避免"启动即改 schema"。"""
+        if self.auto_create_tables is not None:
+            return self.auto_create_tables
+        return not self.is_prod
+
+    @property
+    def redis_configured(self) -> bool:
+        return bool(self.redis_url.strip())
+
+    @property
+    def use_redis_limiter(self) -> bool:
+        """auto 模式下有 REDIS_URL 就走 Redis；显式指定优先。"""
+        if self.rate_limit_backend == "redis":
+            return True
+        if self.rate_limit_backend == "memory":
+            return False
+        return self.redis_configured
 
     @property
     def llm_configured(self) -> bool:
@@ -138,13 +172,29 @@ class Settings(BaseSettings):
         if db_path is not None:
             db_path.parent.mkdir(parents=True, exist_ok=True)
 
+    @field_validator("database_url")
+    @classmethod
+    def _check_database_url(cls, value: str) -> str:
+        url = value.strip()
+        supported = ("sqlite+aiosqlite:///", "postgresql+asyncpg://")
+        if not url.startswith(supported):
+            raise ValueError(
+                "DATABASE_URL 必须是 sqlite+aiosqlite:///… 或 postgresql+asyncpg://…"
+                "（同步驱动 sqlite:// / postgresql:// 不支持）"
+            )
+        return url
+
     @model_validator(mode="after")
     def _check_production(self) -> Settings:
+        if self.rate_limit_backend == "redis" and not self.redis_configured:
+            raise ValueError("RATE_LIMIT_BACKEND=redis 时必须配置 REDIS_URL")
         if self.environment == "prod":
             if self.secret_key.startswith("dev-only"):
                 raise ValueError("生产环境必须设置 SECRET_KEY（不可使用默认值）")
             if "*" in self.cors_origins:
                 raise ValueError("生产环境必须显式配置 CORS_ORIGINS，不能使用 *")
+            if self.auto_create_tables is True:
+                raise ValueError("生产环境不允许 AUTO_CREATE_TABLES=true，请用 alembic upgrade head")
         return self
 
 

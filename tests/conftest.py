@@ -1,8 +1,10 @@
-"""pytest 公共夹具：临时 SQLite + 完整应用生命周期。"""
+"""pytest 公共夹具：默认临时 SQLite；设 TEST_DATABASE_URL 时跑真实 PostgreSQL。"""
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -10,30 +12,54 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.db.session import Database
 from app.main import create_app
 
 OWNER_EMAIL = "owner@acme-corp.com"
 OWNER_PASSWORD = "Owner@123456"
 
 
+def _database_url(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """CI 的 postgres job 通过 TEST_DATABASE_URL 注入；本地保持零依赖 SQLite。"""
+    external = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if external:
+        return external
+    db_path = tmp_path_factory.mktemp("agent-db") / "test.db"
+    return f"sqlite+aiosqlite:///{db_path.as_posix()}"
+
+
 @pytest.fixture(scope="session")
 def client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
-    db_path = tmp_path_factory.mktemp("agent-db") / "test.db"
+    database_url = _database_url(tmp_path_factory)
+    external = bool(os.environ.get("TEST_DATABASE_URL", "").strip())
+    if external:
+        # 外部库可能是上一次跑剩的：先清空，保证 session 级测试从零开始
+        asyncio.run(_drop_all(database_url))
     settings = Settings(
         environment="test",
         secret_key="test-secret-key-0123456789abcdef",
-        database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
+        database_url=database_url,
+        auto_create_tables=True,
         allow_registration=True,
         bootstrap_tenant_name="测试企业",
         bootstrap_admin_email=OWNER_EMAIL,
         bootstrap_admin_password=OWNER_PASSWORD,
         llm_api_key="",
         rate_limit_per_minute=10_000,
+        rate_limit_backend="memory",
         cors_origins=["*"],
     )
     application = create_app(settings)
     with TestClient(application) as test_client:
         yield test_client
+
+
+async def _drop_all(url: str) -> None:
+    db = Database(url)
+    try:
+        await db.drop_all()
+    finally:
+        await db.dispose()
 
 
 @pytest.fixture(scope="session")

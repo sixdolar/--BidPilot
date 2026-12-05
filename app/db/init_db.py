@@ -1,4 +1,8 @@
-"""首次启动初始化：建表 + 创建默认租户与管理员账号（幂等）。"""
+"""首次启动初始化：按配置建表 + 创建默认租户与管理员账号（幂等）。
+
+生产环境不自动建表（settings.should_create_tables=False），schema 由
+`alembic upgrade head` 管理；这里只负责 bootstrap 数据。
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,7 @@ import logging
 import re
 
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from app.config import Settings
 from app.core.security import hash_password
@@ -21,10 +26,18 @@ def _slugify(name: str) -> str:
 
 
 async def init_database(db: Database, settings: Settings) -> None:
-    await db.create_all()
+    if settings.should_create_tables:
+        await db.create_all()
+    else:
+        # 生产/显式关闭自动建表：至少验证 schema 可访问，迁移缺失时尽早失败
+        await db.ping()
+        logger.info("已跳过自动建表（生产模式），schema 由 alembic 迁移负责")
 
     async with db.session() as session:
-        existing = (await session.execute(select(Tenant).limit(1))).scalar_one_or_none()
+        try:
+            existing = (await session.execute(select(Tenant).limit(1))).scalar_one_or_none()
+        except OperationalError as exc:  # 表不存在：生产忘了跑迁移
+            raise RuntimeError("数据库表不存在或 schema 落后，请先执行 `alembic upgrade head`") from exc
         if existing is not None:
             return
 

@@ -161,6 +161,22 @@ eval/cases/<case>/{tender.txt|pdf|docx, gold.json}
 
 评测集当前是 3 份合成标书（共 60 条标注）；真实标书需要按同一目录约定补充，报告不会替你发现"扫描件根本没抽出文字"这类问题。
 
+### 3.9 生产化底座：PostgreSQL / Alembic / Redis / CI
+
+```text
+DATABASE_URL  ──┬─ sqlite+aiosqlite://  → 开发/单机：启动时 create_all，连接级 PRAGMA（FK/WAL/busy_timeout）
+                └─ postgresql+asyncpg:// → 生产：pool_size/max_overflow/pool_recycle，启动不建表
+
+AUTO_CREATE_TABLES=None（默认）→ dev/test 建表，prod 只校验连通性并要求 alembic upgrade head
+docker-entrypoint.sh → alembic upgrade head → uvicorn（迁移失败即退出，不启动半坏服务）
+```
+
+**迁移**：`migrations/` 由 Alembic 管理，`env.py` 直接读取应用配置的 `DATABASE_URL`，SQLite 打开 `render_as_batch`（SQLite 不支持多数 `ALTER TABLE`）。初始 revision 由 `--autogenerate` 生成后人工 review；`tests/test_migrations.py` 在临时 SQLite 上跑 `upgrade → downgrade → upgrade`，并断言"迁移建出的表集合 == 模型元数据表集合"，防止模型加了表却忘了迁移、直到生产启动才炸。
+
+**限流**：`build_rate_limiter` 按 `RATE_LIMIT_BACKEND`/`REDIS_URL` 选后端。Redis 用固定窗口（`INCR` + 首次 `EXPIRE` 的 Lua 脚本保证原子），key 里带窗口编号；Redis 超时或断连时打一条告警并降级为进程内滑动窗口——限流是保护措施，不能反过来成为对话不可用的原因。`/readyz` 会返回 `rate_limiter: redis (degraded)`，便于告警而不是摘流量。
+
+**CI**：两个 job。`quality` 在 SQLite 上跑 lint + 全量测试；`postgres` 起 PostgreSQL 17 与 Redis 7 服务容器，先 `alembic upgrade head` 验证迁移在 PG 上可用，再用 `TEST_DATABASE_URL` 把整套接口测试跑在 PostgreSQL 上（`tests/conftest.py` 会在外部库上先 `drop_all`，保证每次从零开始）。
+
 ## 4. 数据模型
 
 | 表 | 关键字段 | 关系 |
@@ -219,12 +235,14 @@ SQLite 连接建立时执行 `PRAGMA foreign_keys=ON / journal_mode=WAL / busy_t
 ## 8. 已知取舍与路线图
 
 - **JWT 无状态**：停用用户后，已签发 token 在过期前仍可用；`get_current_user` 每次查库可缓解（已实现），但角色变更同样实时生效——这是有意的"每次请求校验"设计，代价是一次额外查询。
-- **限流在进程内**：多副本时各自计数，仅作兜底；正式环境应换 Redis。
+- **限流双后端**：默认进程内滑动窗口；配置 `REDIS_URL` 后切到 Redis 固定窗口（多副本共享）。Redis 故障自动降级为进程内，`/readyz` 标记 degraded；固定窗口在交界处最多 2 倍放行，需要更平滑时可换令牌桶。
 - **向量检索为内存暴力扫描**：租户内 chunk 全量载入计算余弦，万级以内可接受；更大规模应接 pgvector / Milvus，并改为 ANN 索引。
 - **两类文件的解析策略不同**：知识库 RAG 只接受文本类文件（PDF/DOCX 需先转文本，保证切分与引用可追溯）；标书模块直接解析 PDF/DOCX 并在后台任务里抽取要求，失败会落 `error` 而不是静默空结果。
-- **标书模块目前是 P4**：抽取 + 清单 + 资质库 + 资格自查 + 应答草稿 + 合规规则 + Word 底稿导出；公开标书评测集与评分办法的隐含规则仍是下一步。扫描件 PDF 无 OCR，首版只解析前 24000 字。
+- **标书模块目前是 P5**：抽取 + 清单 + 资质库 + 资格自查 + 应答草稿 + 合规规则 + Word 底稿导出 + 离线评测（3 份合成标书）。真实标书标注、评分办法的隐含规则仍是下一步；扫描件 PDF 无 OCR，首版只解析前 24000 字。
 - **合规判定用代码而不是模型**：模型只抽数值约束，比较与文案由 `rules.py` 的纯函数完成，结论可复核、可单测；代价是只能覆盖五类显式数值条款，复杂计价公式（阶梯报价、评分加权）仍需人工，金额口径依赖"≤1000 视为万元"的兜底换算。
 - **导出的 Word 是底稿而不是成品**：不做自动排版、签章页与目录；生成时间转东八区、表格跨页重复表头、待补充按条目归组，都是为了让投标负责人能直接在上面改。
 - **资质匹配用启发式而非向量**：按词元覆盖率/精确率打分，优点是结果可解释、能硬编码"过期不算满足"；代价是同义表述（"信息安全认证" vs "ISO27001"）召回不足，跨行业别名需要维护词表，灰区依赖模型复核。
+- **迁移只有一条初始 revision**：后续模型变更要 `alembic revision --autogenerate` 后人工 review；SQLite 下 ALTER 走 batch 模式，复杂变更仍建议在 PostgreSQL 上验证。
 - **SSE 断线重连**：未实现 `Last-Event-ID` 续传，刷新后从消息表恢复历史。
 - **控制台为单文件纯文本渲染**：回答按纯文本展示（未接 Markdown），会话列表分页/搜索、刷新令牌与 SSO 尚未实现；作为"开箱即用"的运维与联调界面，生产可替换为独立前端。
+

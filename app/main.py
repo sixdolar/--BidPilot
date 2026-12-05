@@ -25,7 +25,7 @@ from app.core.rag.embeddings import Embedder
 from app.db.init_db import init_database
 from app.db.session import Database
 from app.logging_setup import request_id_var, setup_logging
-from app.services.ratelimit import RateLimiter
+from app.services.ratelimit import build_rate_limiter
 
 logger = logging.getLogger("app")
 
@@ -39,13 +39,27 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         owned = database is None
-        db = database or Database(settings.database_url, echo=settings.debug)
+        db = database or Database(
+            settings.database_url,
+            echo=settings.debug,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
         app.state.db = db
+        limiter = build_rate_limiter(settings)
+        app.state.rate_limiter = limiter
         try:
             await init_database(db, settings)
-            logger.info("服务启动完成：%s (%s)", settings.app_name, settings.environment)
+            logger.info(
+                "服务启动完成：%s (%s) db=%s limiter=%s",
+                settings.app_name,
+                settings.environment,
+                settings.database_backend,
+                getattr(limiter, "backend", "unknown"),
+            )
             yield
         finally:
+            await limiter.aclose()
             if owned:
                 await db.dispose()
             app.state.db = None
@@ -62,7 +76,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.settings = settings
     app.state.embedder = Embedder(settings)
     app.state.llm_factory = lambda: build_chat_model(settings)
-    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.rate_limiter = None  # lifespan 里按配置创建，测试可直接替换
     app.state.background_tasks = set()
     app.state.metrics = {
         "started_at": time.time(),
