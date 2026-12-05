@@ -1,11 +1,11 @@
 {
-  "generated_at": "2026-12-05T08:03:10.679702+00:00",
+  "generated_at": "2026-12-05T08:56:45.614892+00:00",
   "model": "deepseek-chat",
   "totals": {
     "cases": 6,
-    "requirement_recall": 0.8907,
-    "requirement_precision": 0.5869,
-    "requirement_category_accuracy": 0.7832,
+    "requirement_recall": 0.9625,
+    "requirement_precision": 0.5827,
+    "requirement_category_accuracy": 0.8967,
     "disqualification_recall": 1.0,
     "rule_recall": 1.0,
     "rule_precision": 0.9583,
@@ -19,63 +19,39 @@
       "text_chars": 51633,
       "requirements": {
         "gold": 13,
-        "pred": 44,
-        "matched": 10,
-        "recall": 0.7692,
-        "precision": 0.2273,
-        "category_accuracy": 0.7,
+        "pred": 74,
+        "matched": 13,
+        "recall": 1.0,
+        "precision": 0.1757,
+        "category_accuracy": 1.0,
         "disqualification_recall": 1.0,
-        "missing": [
-          "综合评分法，满分 100 分（商务技术 80、报价 20）",
-          "报价分 20 分",
-          "投标文件递交截止 2026-04-24 09:30"
-        ],
+        "missing": [],
         "extras": [
-          "资格证明文件未提供资格审查不合格（disqualification）",
-          "▲内容未提供或提供不齐全投标无效（disqualification）",
-          "资格文件中出现报价投标无效（disqualification）",
-          "选择性报价作无效标处理（disqualification）",
-          "递交备选方案作无效标处理（disqualification）",
-          "关联供应商同时投标资格不合格（disqualification）",
-          "提供虚假材料投标无效（disqualification）",
-          "异常低价不能证明合理性作无效投标（disqualification）",
-          "逾期或未密封投标文件不予接收（disqualification）",
-          "基本资格符合性承诺书（qualification）"
+          "未实质性响应作无效标（disqualification）",
+          "报价超预算或拒不修正无效（disqualification）",
+          "未按规定装订作无效标（disqualification）",
+          "未按要求盖章签署无效（disqualification）",
+          "必须提供材料未提供无效（disqualification）",
+          "份数不足或字迹不清无效（disqualification）",
+          "响应与事实不符或虚假材料无效（disqualification）",
+          "擅自改变要求或附加条件无效（disqualification）",
+          "关联供应商同时投标无效（disqualification）",
+          "异常低价不能证明合理性无效（disqualification）"
         ],
-        "category_wrong": [
-          {
-            "label": "满足政府采购法第二十二条规定",
-            "expected": "qualification",
-            "actual": "disqualification"
-          },
-          {
-            "label": "未被列入失信被执行人等名单",
-            "expected": "qualification",
-            "actual": "disqualification"
-          },
-          {
-            "label": "不收取投标保证金",
-            "expected": "format",
-            "actual": "disqualification"
-          }
-        ]
+        "category_wrong": []
       },
-      "pred_requirement_count": 44,
+      "pred_requirement_count": 74,
       "predictions": [
         {
-          "title": "实质性条款负偏离即投标无效",
+          "title": "不满足▲实质性条款投标无效",
           "category": "disqualification"
         },
         {
-          "title": "资格证明文件未提供资格审查不合格",
+          "title": "未实质性响应作无效标",
           "category": "disqualification"
         },
         {
-          "title": "▲内容未提供或提供不齐全投标无效",
-          "category": "disqualification"
-        },
-        {
-          "title": "投标有效期不足90天投标无效",
+          "title": "报价超预算或拒不修正无效",
           "category": "disqualification"
         },
         {
@@ -83,35 +59,43 @@
           "category": "disqualification"
         },
         {
-          "title": "资格文件中出现报价投标无效",
+          "title": "投标有效期不足投标无效",
           "category": "disqualification"
         },
         {
-          "title": "选择性报价作无效标处理",
+          "title": "未按规定装订作无效标",
           "category": "disqualification"
         },
         {
-          "title": "递交备选方案作无效标处理",
+          "title": "未按要求盖章签署无效",
           "category": "disqualification"
         },
         {
-          "title": "关联供应商同时投标资格不合格",
+          "title": "必须提供材料未提供无效",
           "category": "disqualification"
         },
         {
-          "title": "失信被执行人拒绝参加采购",
+          "title": "份数不足或字迹不清无效",
           "category": "disqualification"
         },
         {
-          "title": "提供虚假材料投标无效",
+          "title": "响应与事实不符或虚假材料无效",
           "category": "disqualification"
         },
         {
-          "title": "异常低价不能证明合理性作无效投标",
+          "title": "擅自改变要求或附加条件无效",
           "category": "disqualification"
         },
         {
-          "title": "未按要求提交投标保证金否决投标",
+          "title": "关联供应商同时投标无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "异常低价不能证明合理性无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "递交备选方案作无效标",
           "category": "disqualification"
         },
         {
@@ -119,11 +103,23 @@
           "category": "disqualification"
         },
         {
-          "title": "基本资格符合性承诺书",
+          "title": "拒绝▲实质性条款投标无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "节能产品未提供认证证书无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "报价修正后不确认投标无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "满足政府采购法第二十二条规定",
           "category": "qualification"
         },
         {
-          "title": "营业执照等主体资格证明",
+          "title": "信用记录查询拒绝失信供应商",
           "category": "qualification"
         },
         {
@@ -131,59 +127,151 @@
           "category": "qualification"
         },
         {
-          "title": "不允许转包违法分包",
+          "title": "不允许转包、违法分包",
           "category": "qualification"
         },
         {
-          "title": "授权委托书须合规否则无效授权",
+          "title": "提供基本资格符合性承诺书",
           "category": "qualification"
         },
         {
-          "title": "投标文件份数及电子文件要求",
+          "title": "提供有效主体资格证明文件",
+          "category": "qualification"
+        },
+        {
+          "title": "特定资格要求与政策资格要求",
+          "category": "qualification"
+        },
+        {
+          "title": "综合评分法满分100分",
+          "category": "scoring"
+        },
+        {
+          "title": "报价分20分",
+          "category": "scoring"
+        },
+        {
+          "title": "采购清单响应程度22分",
+          "category": "scoring"
+        },
+        {
+          "title": "所投产品质量评价10分",
+          "category": "scoring"
+        },
+        {
+          "title": "实施方案6分",
+          "category": "scoring"
+        },
+        {
+          "title": "质量保证方案6分",
+          "category": "scoring"
+        },
+        {
+          "title": "售后服务方案6分",
+          "category": "scoring"
+        },
+        {
+          "title": "配送要求响应程度5分",
+          "category": "scoring"
+        },
+        {
+          "title": "人员配备情况5分",
+          "category": "scoring"
+        },
+        {
+          "title": "配送力量5分",
+          "category": "scoring"
+        },
+        {
+          "title": "突发事件应急预案5分",
+          "category": "scoring"
+        },
+        {
+          "title": "备品备货5分",
+          "category": "scoring"
+        },
+        {
+          "title": "优惠措施3分",
+          "category": "scoring"
+        },
+        {
+          "title": "同类业绩2分",
+          "category": "scoring"
+        },
+        {
+          "title": "商务技术得分为算术平均值",
+          "category": "scoring"
+        },
+        {
+          "title": "推荐前两名中标候选供应商",
+          "category": "scoring"
+        },
+        {
+          "title": "投标截止时间2026年4月24日09:30",
           "category": "format"
         },
         {
-          "title": "资信技术文件与报价文件分开装订密封",
+          "title": "开标时间及地点",
           "category": "format"
         },
         {
-          "title": "投标文件签字盖章要求",
+          "title": "投标文件份数要求",
           "category": "format"
         },
         {
-          "title": "按格式编制否则视为未提供",
+          "title": "投标文件装订要求",
           "category": "format"
         },
         {
-          "title": "投标截止时间及开标时间地点",
+          "title": "投标文件密封要求",
           "category": "format"
         },
         {
-          "title": "获取招标文件时间及售价",
+          "title": "投标文件组成两部分",
           "category": "format"
         },
         {
-          "title": "开标须派代表出席并携带身份证",
+          "title": "纸质文件线下响应",
           "category": "format"
         },
         {
-          "title": "投标保证金不收取",
+          "title": "开标一览表须提供",
           "category": "format"
         },
         {
-          "title": "履约保证金不收取",
+          "title": "投标报价明细表须提供",
           "category": "format"
         },
         {
-          "title": "采购预算及最高限价87万元",
+          "title": "授权委托书及身份证明",
+          "category": "format"
+        },
+        {
+          "title": "供应商代表须出席开标会",
+          "category": "format"
+        },
+        {
+          "title": "不收取投标保证金",
+          "category": "format"
+        },
+        {
+          "title": "不收取履约保证金",
+          "category": "format"
+        },
+        {
+          "title": "采购文件售价500元及获取方式",
+          "category": "format"
+        },
+        {
+          "title": "预算金额87万元",
           "category": "other"
         },
         {
-          "title": "服务期为合同签订后1年",
+          "title": "服务期合同签订后1年",
           "category": "other"
         },
         {
-          "title": "合同形式为固定单价合同",
+          "title": "固定单价合同",
           "category": "other"
         },
         {
@@ -191,51 +279,63 @@
           "category": "other"
         },
         {
-          "title": "合同签订期限为中标通知书发出后30天",
+          "title": "合同签订期限30天",
           "category": "other"
         },
         {
-          "title": "投标有效期90天",
+          "title": "异常低价审查程序",
           "category": "other"
-        },
-        {
-          "title": "评审方法为综合评分法",
-          "category": "scoring"
         },
         {
           "title": "小微企业价格扣除10%",
-          "category": "scoring"
+          "category": "other"
         },
         {
           "title": "本国产品价格扣除20%",
-          "category": "scoring"
+          "category": "other"
         },
         {
-          "title": "中小企业声明函不实不享受扶持政策",
-          "category": "scoring"
+          "title": "中小企业声明函",
+          "category": "other"
         },
         {
-          "title": "节能产品认证证书未提供投标无效",
-          "category": "disqualification"
+          "title": "澄清补正时限30分钟",
+          "category": "other"
+        },
+        {
+          "title": "报价错误修正原则",
+          "category": "other"
+        },
+        {
+          "title": "正副本不一致以正本为准",
+          "category": "other"
+        },
+        {
+          "title": "中标人无正当理由不得放弃中标",
+          "category": "other"
         },
         {
           "title": "投标文件内容真实性承诺",
           "category": "other"
         },
         {
-          "title": "投标函及技术商务响应表",
+          "title": "投标函承诺内容",
           "category": "other"
         },
         {
-          "title": "语言文字须使用中文",
+          "title": "供应产品清单须列明参数并盖章",
           "category": "other"
         },
         {
-          "title": "计量单位须采用法定计量单位",
+          "title": "其他资料须加盖公章",
           "category": "other"
         },
         {
-          "title": "中标人不得无正当理由放弃中标",
+          "title": "质疑期限7个工作日",
+          "category": "other"
+        },
+        {
+          "title": "澄清修改文件回执24小时",
           "category": "other"
         }
       ],
@@ -243,17 +343,17 @@
         "project_name": "杭州国际旅行卫生保健中心（杭州海关口岸门诊部）2026年综合类试剂及相关耗材供货服务",
         "buyer": "杭州国际旅行卫生保健中心（杭州海关口岸门诊部）",
         "budget": "870000元",
-        "deadline": "",
-        "notes": "项目编号CTZB-2026040051，公开招标，不接受联合体投标，不收取投标保证金和履约保证金，服务期合同签订后1年，投标有效期90天。",
+        "deadline": "2026年04月24日 09:30（北京时间）",
+        "notes": "项目编号CTZB-2026040051，公开招标，服务类，不接受联合体投标，不收取投标保证金和履约保证金，采用综合评分法（满分100分，商务技术80分、报价20分）。",
         "counts": {
-          "total": 44,
-          "qualification": 5,
-          "scoring": 4,
-          "disqualification": 15,
-          "format": 9,
-          "other": 11
+          "total": 74,
+          "qualification": 7,
+          "scoring": 16,
+          "disqualification": 18,
+          "format": 14,
+          "other": 19
         },
-        "mandatory": 31,
+        "mandatory": 35,
         "source_chars": 51633,
         "truncated": true
       },
@@ -265,6 +365,26 @@
         "precision": 1.0,
         "missing": []
       },
+      "pred_rules": [
+        {
+          "kind": "validity_days",
+          "value": 90.0,
+          "unit": "天",
+          "quote": "投标文件有效期自投标截止之日起90天内保持有效，否则投标无效。"
+        },
+        {
+          "kind": "duration_days",
+          "value": 365.0,
+          "unit": "天",
+          "quote": "服务期1年"
+        },
+        {
+          "kind": "price_limit",
+          "value": 870000.0,
+          "unit": "元",
+          "quote": "预算金额（元）：870000；标项1预算金额87万元。"
+        }
+      ],
       "pred_rule_count": 3,
       "compliance": {
         "total": 3,
@@ -286,10 +406,10 @@
         {
           "kind": "duration_days",
           "status": "pass",
-          "message": "工期 365 天 ≤ 要求 365 天"
+          "message": "工期 365 天 = 要求 365 天"
         }
       ],
-      "elapsed_s": 14.4
+      "elapsed_s": 22.0
     },
     {
       "id": "real-002",
@@ -298,32 +418,35 @@
       "text_chars": 43634,
       "requirements": {
         "gold": 10,
-        "pred": 62,
-        "matched": 7,
-        "recall": 0.7,
-        "precision": 0.1774,
-        "category_accuracy": 0.7143,
+        "pred": 61,
+        "matched": 9,
+        "recall": 0.9,
+        "precision": 0.2295,
+        "category_accuracy": 0.6667,
         "disqualification_recall": 1.0,
         "missing": [
-          "特定资格：医疗器械生产或经营资格",
-          "试剂到货效期不低于 12 个月",
-          "综合评分法"
+          "试剂到货效期不低于 12 个月"
         ],
         "extras": [
-          "投标文件未按规定签署盖章即无效（disqualification）",
-          "不具备资格要求即无效（disqualification）",
-          "含采购人不能接受的附加条件即无效（disqualification）",
-          "仅响应部分采购内容即无效（disqualification）",
-          "投标文件无法导入系统即无效（disqualification）",
-          "机器码或联系方式相同即无效（disqualification）",
-          "报价不确认修正结果即无效（disqualification）",
-          "含价格调整要求的投标即无效（disqualification）",
-          "未写明允许进口却投进口产品即无效（disqualification）",
-          "联合体重复投标即无效（disqualification）"
+          "★参数负偏离即投标无效（disqualification）",
+          "医疗器械注册证缺失即投标无效（disqualification）",
+          "含价格调整要求的报价无效（disqualification）",
+          "投标文件无法导入系统视为无效（disqualification）",
+          "未允许进口产品而投进口产品无效（disqualification）",
+          "联合体重复投标无效（disqualification）",
+          "异常低价不能证明合理性无效（disqualification）",
+          "符合性审查不通过即无效（disqualification）",
+          "资格审查不通过不进入评标（disqualification）",
+          "不同投标人机器码相同（disqualification）"
         ],
         "category_wrong": [
           {
             "label": "满足政府采购法第二十二条规定",
+            "expected": "qualification",
+            "actual": "disqualification"
+          },
+          {
+            "label": "本项目不接受联合体投标",
             "expected": "qualification",
             "actual": "disqualification"
           },
@@ -334,75 +457,71 @@
           }
         ]
       },
-      "pred_requirement_count": 62,
+      "pred_requirement_count": 61,
       "predictions": [
         {
-          "title": "投标文件未按规定签署盖章即无效",
+          "title": "★参数负偏离即投标无效",
           "category": "disqualification"
         },
         {
-          "title": "不具备资格要求即无效",
+          "title": "医疗器械注册证缺失即投标无效",
           "category": "disqualification"
         },
         {
-          "title": "报价超预算或最高限价即无效",
+          "title": "报价超预算或最高限价即投标无效",
           "category": "disqualification"
         },
         {
-          "title": "含采购人不能接受的附加条件即无效",
+          "title": "含价格调整要求的报价无效",
           "category": "disqualification"
         },
         {
-          "title": "不良信用记录导致投标无效",
+          "title": "投标有效期不满足即投标无效",
           "category": "disqualification"
         },
         {
-          "title": "仅响应部分采购内容即无效",
+          "title": "未按时解密投标无效",
           "category": "disqualification"
         },
         {
-          "title": "投标有效期不满足要求即无效",
+          "title": "投标文件无法导入系统视为无效",
           "category": "disqualification"
         },
         {
-          "title": "未按时解密投标文件即无效",
+          "title": "失信等不良信用记录投标无效",
           "category": "disqualification"
         },
         {
-          "title": "投标文件无法导入系统即无效",
+          "title": "未允许进口产品而投进口产品无效",
           "category": "disqualification"
         },
         {
-          "title": "机器码或联系方式相同即无效",
+          "title": "联合体重复投标无效",
           "category": "disqualification"
         },
         {
-          "title": "报价不确认修正结果即无效",
+          "title": "异常低价不能证明合理性无效",
           "category": "disqualification"
         },
         {
-          "title": "含价格调整要求的投标即无效",
+          "title": "符合性审查不通过即无效",
           "category": "disqualification"
         },
         {
-          "title": "未写明允许进口却投进口产品即无效",
+          "title": "资格审查不通过不进入评标",
           "category": "disqualification"
         },
         {
-          "title": "联合体重复投标即无效",
+          "title": "不同投标人机器码相同",
           "category": "disqualification"
         },
         {
-          "title": "异常低价不能证明合理性即无效",
-          "category": "disqualification"
+          "title": "满足政府采购法第二十二条",
+          "category": "qualification"
         },
         {
-          "title": "未通过资格审查不进入评标",
-          "category": "disqualification"
-        },
-        {
-          "title": "未通过符合性审查即不通过",
-          "category": "disqualification"
+          "title": "医疗器械生产或经营资格",
+          "category": "qualification"
         },
         {
           "title": "营业执照等证明文件",
@@ -413,79 +532,47 @@
           "category": "qualification"
         },
         {
-          "title": "投标人信用记录",
+          "title": "投标人信用记录查询",
           "category": "qualification"
         },
         {
-          "title": "医疗器械生产/经营资质",
+          "title": "不接受联合体投标",
           "category": "qualification"
         },
         {
-          "title": "具备政府采购法第二十二条条件",
-          "category": "qualification"
+          "title": "综合评分法满分100分",
+          "category": "scoring"
         },
         {
-          "title": "以认可方式获取招标文件",
-          "category": "qualification"
+          "title": "价格分30分低价优先",
+          "category": "scoring"
         },
         {
-          "title": "开标一览表格式及电子签章",
-          "category": "format"
+          "title": "业绩分20分",
+          "category": "scoring"
         },
         {
-          "title": "投标函格式及电子签章",
-          "category": "format"
+          "title": "信誉认证9分",
+          "category": "scoring"
         },
         {
-          "title": "授权书格式及电子签章",
-          "category": "format"
+          "title": "人员配备6分",
+          "category": "scoring"
         },
         {
-          "title": "投标报价符合须知第11条",
-          "category": "format"
+          "title": "冷链车配送车辆6分",
+          "category": "scoring"
         },
         {
-          "title": "投标文件制作机器码不得相同",
-          "category": "format"
+          "title": "配送方案4分",
+          "category": "scoring"
         },
         {
-          "title": "加密电子投标文件及电子签章",
-          "category": "format"
+          "title": "产品安全性生产工艺5分",
+          "category": "scoring"
         },
         {
-          "title": "投标截止前上传并按时解密",
-          "category": "format"
-        },
-        {
-          "title": "投标有效期120日历日",
-          "category": "format"
-        },
-        {
-          "title": "投标保证金不收取",
-          "category": "format"
-        },
-        {
-          "title": "履约保证金不收取",
-          "category": "format"
-        },
-        {
-          "title": "网上询问截止时间",
-          "category": "format"
-        },
-        {
-          "title": "分项报价表须列明品牌型号等",
-          "category": "disqualification"
-        },
-        {
-          "title": "开标一览表不得多报价或有条件报价",
-          "category": "format"
-        },
-        {
-          "title": "社保证明材料形式要求",
-          "category": "format"
-        },
-        {
-          "title": "预算金额及最高限价",
+          "title": "预算金额与最高限价",
           "category": "other"
         },
         {
@@ -505,101 +592,133 @@
           "category": "other"
         },
         {
-          "title": "商务响应须满足实质性要求",
+          "title": "报价包含全部费用",
           "category": "other"
         },
         {
-          "title": "技术响应须满足实质性要求",
+          "title": "核心产品标注",
           "category": "other"
         },
         {
-          "title": "不接受联合体投标",
+          "title": "第1包技术参数全部实质性响应",
           "category": "other"
         },
         {
-          "title": "采购标的及数量",
+          "title": "试剂适配性及配套设备要求",
           "category": "other"
         },
         {
-          "title": "投标报价包含全部费用",
+          "title": "质量考评合格证明材料",
           "category": "other"
         },
         {
-          "title": "代理服务费由中标人缴纳",
+          "title": "CD4试剂配套服务要求",
           "category": "other"
         },
         {
-          "title": "合同签订及公开时限",
+          "title": "节能产品认证要求",
           "category": "other"
         },
         {
-          "title": "质量管理等体系认证",
-          "category": "scoring"
+          "title": "绿色包装与绿色运输要求",
+          "category": "other"
         },
         {
-          "title": "类似供货业绩",
-          "category": "scoring"
+          "title": "投标截止时间与开标时间",
+          "category": "format"
         },
         {
-          "title": "医疗卫生专业技术人员配备",
-          "category": "scoring"
+          "title": "投标有效期120日历日",
+          "category": "format"
         },
         {
-          "title": "冷链车配送车辆",
-          "category": "scoring"
+          "title": "不收取投标保证金",
+          "category": "format"
         },
         {
-          "title": "配送方案",
-          "category": "scoring"
+          "title": "加密电子投标文件及电子签章",
+          "category": "format"
         },
         {
-          "title": "供货方案",
-          "category": "scoring"
+          "title": "投标文件解密时间30分钟",
+          "category": "format"
         },
         {
-          "title": "应急措施方案",
-          "category": "scoring"
+          "title": "网上询问截止时间",
+          "category": "format"
         },
         {
-          "title": "售后服务方案",
-          "category": "scoring"
+          "title": "开标一览表格式与签章",
+          "category": "format"
         },
         {
-          "title": "培训方案",
-          "category": "scoring"
+          "title": "投标函格式与签章",
+          "category": "format"
         },
         {
-          "title": "所配送试剂综合评价",
-          "category": "scoring"
+          "title": "授权书要求",
+          "category": "format"
         },
         {
-          "title": "价格分（低价优先法）",
-          "category": "scoring"
+          "title": "分项报价表须列明品牌型号",
+          "category": "disqualification"
+        },
+        {
+          "title": "商务与技术响应表",
+          "category": "format"
+        },
+        {
+          "title": "中小企业声明函",
+          "category": "format"
+        },
+        {
+          "title": "投标业绩承诺函",
+          "category": "format"
+        },
+        {
+          "title": "其他相关证明材料上传",
+          "category": "format"
+        },
+        {
+          "title": "不得提供备选投标方案",
+          "category": "format"
+        },
+        {
+          "title": "网上远程解密无需到场",
+          "category": "format"
         },
         {
           "title": "小微企业价格扣除10%",
-          "category": "scoring"
+          "category": "other"
         },
         {
           "title": "本国产品价格扣除20%",
-          "category": "scoring"
+          "category": "other"
+        },
+        {
+          "title": "非专门面向中小企业采购",
+          "category": "other"
+        },
+        {
+          "title": "合同违约责任条款",
+          "category": "other"
         }
       ],
       "summary": {
         "project_name": "亳州市人民医院重大公共卫生服务补助资金-艾滋病防治项目第1包",
         "buyer": "亳州市人民医院",
         "budget": "第1包预算金额100万元，最高限价1000000.00元（根据医院实际使用量据实结算）",
-        "deadline": "详见招标公告（网上询问截止时间2026年12月07日17时30分）",
-        "notes": "项目编号2026AFWHZ01537；采购代理机构安徽寰亚国际招标有限公司；共分4个包，本次采购第1包；不接受联合体投标；不收取投标保证金和履约保证金；综合评分法，技术资信70分、价格30分；全流程电子化交易，网上远程解密。",
+        "deadline": "详见招标公告（投标截止时间同开标时间）",
+        "notes": "项目编号2026AFWHZ01537；采购代理机构安徽寰亚国际招标有限公司；共4个包，本次采购第1包；不接受联合体投标；不收取投标保证金；全流程电子化交易，网上远程解密。",
         "counts": {
-          "total": 62,
+          "total": 61,
           "qualification": 6,
-          "scoring": 13,
-          "disqualification": 18,
-          "format": 13,
-          "other": 12
+          "scoring": 8,
+          "disqualification": 15,
+          "format": 15,
+          "other": 17
         },
-        "mandatory": 43,
+        "mandatory": 41,
         "source_chars": 43634,
         "truncated": true
       },
@@ -611,6 +730,32 @@
         "precision": 0.75,
         "missing": []
       },
+      "pred_rules": [
+        {
+          "kind": "price_limit",
+          "value": 1000000.0,
+          "unit": "元",
+          "quote": "最高限价：1000000.00元（根据医院实际使用量据实结算）"
+        },
+        {
+          "kind": "duration_days",
+          "value": 365.0,
+          "unit": "天",
+          "quote": "第1包供货期限为365日历天"
+        },
+        {
+          "kind": "warranty_years",
+          "value": 1.0,
+          "unit": "年",
+          "quote": "艾滋病病毒载量批量检测试剂到货有效期不低于12个月"
+        },
+        {
+          "kind": "validity_days",
+          "value": 120.0,
+          "unit": "天",
+          "quote": "本项目投标有效期为120日历日"
+        }
+      ],
       "pred_rule_count": 4,
       "compliance": {
         "total": 3,
@@ -630,17 +775,17 @@
           "message": "报价 95 万元 ≤ 最高限价 100 万元"
         },
         {
-          "kind": "validity_days",
-          "status": "pass",
-          "message": "投标有效期 120 天 ≥ 要求 120 天"
-        },
-        {
           "kind": "duration_days",
           "status": "pass",
           "message": "工期 365 天 ≤ 要求 365 天"
+        },
+        {
+          "kind": "validity_days",
+          "status": "pass",
+          "message": "投标有效期 120 天 ≥ 要求 120 天"
         }
       ],
-      "elapsed_s": 17.7
+      "elapsed_s": 18.8
     },
     {
       "id": "real-003",
@@ -649,78 +794,71 @@
       "text_chars": 24250,
       "requirements": {
         "gold": 8,
-        "pred": 60,
+        "pred": 77,
         "matched": 7,
         "recall": 0.875,
-        "precision": 0.1167,
-        "category_accuracy": 0.4286,
+        "precision": 0.0909,
+        "category_accuracy": 0.8571,
         "disqualification_recall": 1.0,
         "missing": [
           "满足政府采购法第二十二条规定"
         ],
         "extras": [
-          "资格及符合性不满足即无效投标（disqualification）",
-          "出现多个投标方案或报价（disqualification）",
-          "实质性响应条款未响应（disqualification）",
-          "证书证件非原件扫描件或未盖CA章（disqualification）",
-          "串通投标情形投标无效（disqualification）",
+          "不具备资格及符合性要求即无效投标（disqualification）",
+          "多个投标方案或报价即无效（disqualification）",
+          "不符合国家强制标准即无效（disqualification）",
+          "投标文件含违法内容即无效（disqualification）",
+          "实质性响应条款未响应即无效（disqualification）",
+          "证书非原件扫描件或未盖CA章即无效（disqualification）",
+          "串通投标情形即无效（disqualification）",
           "未按时解密视为投标无效（disqualification）",
-          "资格承诺声明函未提供即无效（disqualification）",
-          "服务期限服务地点负偏离废标（disqualification）",
-          "异常低价不能说明按无效处理（disqualification）",
-          "不接受修正报价即无效投标（disqualification）"
+          "未提交资格承诺声明函即无效（disqualification）",
+          "不接受修正报价即无效（disqualification）"
         ],
         "category_wrong": [
           {
-            "label": "本项目不接受联合体投标",
-            "expected": "qualification",
-            "actual": "other"
-          },
-          {
             "label": "投标有效期自开标之日起 90 日历天",
             "expected": "disqualification",
-            "actual": "other"
-          },
-          {
-            "label": "综合评分法",
-            "expected": "scoring",
-            "actual": "other"
-          },
-          {
-            "label": "投标文件提交截止时间",
-            "expected": "format",
-            "actual": "disqualification"
+            "actual": "format"
           }
         ]
       },
-      "pred_requirement_count": 60,
+      "pred_requirement_count": 77,
       "predictions": [
         {
-          "title": "资格及符合性不满足即无效投标",
+          "title": "不具备资格及符合性要求即无效投标",
           "category": "disqualification"
         },
         {
-          "title": "未按要求签字或加盖CA签章",
+          "title": "未按要求签字或加盖CA签章即无效",
           "category": "disqualification"
         },
         {
-          "title": "出现多个投标方案或报价",
+          "title": "多个投标方案或报价即无效",
           "category": "disqualification"
         },
         {
-          "title": "报价超限价或采购预算",
+          "title": "报价超限价或采购预算即无效",
           "category": "disqualification"
         },
         {
-          "title": "实质性响应条款未响应",
+          "title": "不符合国家强制标准即无效",
           "category": "disqualification"
         },
         {
-          "title": "证书证件非原件扫描件或未盖CA章",
+          "title": "投标文件含违法内容即无效",
           "category": "disqualification"
         },
         {
-          "title": "串通投标情形投标无效",
+          "title": "实质性响应条款未响应即无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "证书非原件扫描件或未盖CA章即无效",
+          "category": "disqualification"
+        },
+        {
+          "title": "串通投标情形即无效",
           "category": "disqualification"
         },
         {
@@ -728,31 +866,27 @@
           "category": "disqualification"
         },
         {
-          "title": "未按时上传投标文件不被接受",
+          "title": "未提交资格承诺声明函即无效",
           "category": "disqualification"
         },
         {
-          "title": "资格承诺声明函未提供即无效",
+          "title": "不接受修正报价即无效",
           "category": "disqualification"
         },
         {
-          "title": "服务期限服务地点负偏离废标",
+          "title": "异常低价不能证明合理性即无效",
           "category": "disqualification"
         },
         {
-          "title": "异常低价不能说明按无效处理",
+          "title": "服务期限地点负偏离导致废标",
           "category": "disqualification"
         },
         {
-          "title": "不接受修正报价即无效投标",
+          "title": "未按要求提供资格证明导致废标",
           "category": "disqualification"
         },
         {
-          "title": "未按要求签字盖章即无效投标",
-          "category": "disqualification"
-        },
-        {
-          "title": "失信主体投标将被拒绝",
+          "title": "失信被执行人名单投标被拒绝",
           "category": "disqualification"
         },
         {
@@ -760,27 +894,47 @@
           "category": "qualification"
         },
         {
-          "title": "无关联关系及利益冲突",
+          "title": "良好商业信誉和健全财务会计制度",
           "category": "qualification"
         },
         {
-          "title": "信用记录查询合格",
+          "title": "具有履行合同所需设备和专业技术能力",
           "category": "qualification"
         },
         {
-          "title": "面向中小微企业等采购",
+          "title": "依法缴纳税收和社会保障资金良好记录",
           "category": "qualification"
         },
         {
-          "title": "资格承诺声明函",
+          "title": "近三年无重大违法记录",
           "category": "qualification"
         },
         {
-          "title": "反商业贿赂承诺书",
+          "title": "无关联关系及未提供本项目相关服务",
           "category": "qualification"
         },
         {
-          "title": "中小企业等声明文件",
+          "title": "信用记录查询无失信行为",
+          "category": "qualification"
+        },
+        {
+          "title": "只面向中小微企业等采购",
+          "category": "qualification"
+        },
+        {
+          "title": "提供资格承诺声明函",
+          "category": "qualification"
+        },
+        {
+          "title": "提供反商业贿赂承诺书",
+          "category": "qualification"
+        },
+        {
+          "title": "提供中小企业等声明函或证明",
+          "category": "qualification"
+        },
+        {
+          "title": "不接受联合体投标",
           "category": "qualification"
         },
         {
@@ -788,8 +942,100 @@
           "category": "qualification"
         },
         {
-          "title": "人员身体健康及用工手续",
-          "category": "qualification"
+          "title": "综合评分法",
+          "category": "scoring"
+        },
+        {
+          "title": "投标报价评分",
+          "category": "scoring"
+        },
+        {
+          "title": "项目经理经验评分",
+          "category": "scoring"
+        },
+        {
+          "title": "合同业绩评分",
+          "category": "scoring"
+        },
+        {
+          "title": "体系认证评分",
+          "category": "scoring"
+        },
+        {
+          "title": "服务方案评分",
+          "category": "scoring"
+        },
+        {
+          "title": "人员管理与培训方案评分",
+          "category": "scoring"
+        },
+        {
+          "title": "应急处理方案评分",
+          "category": "scoring"
+        },
+        {
+          "title": "投标文件上传截止时间",
+          "category": "format"
+        },
+        {
+          "title": "开标时间",
+          "category": "format"
+        },
+        {
+          "title": "开标地点及方式",
+          "category": "format"
+        },
+        {
+          "title": "开标前签到及在线要求",
+          "category": "format"
+        },
+        {
+          "title": "投标有效期90日历天",
+          "category": "format"
+        },
+        {
+          "title": "投标文件签字盖章要求",
+          "category": "disqualification"
+        },
+        {
+          "title": "投标文件组成及编写要求",
+          "category": "format"
+        },
+        {
+          "title": "电子投标文件格式",
+          "category": "format"
+        },
+        {
+          "title": "投标语言为中文",
+          "category": "format"
+        },
+        {
+          "title": "投标报价一次性且唯一",
+          "category": "format"
+        },
+        {
+          "title": "开标一览表填写要求",
+          "category": "format"
+        },
+        {
+          "title": "分项报价明细表要求",
+          "category": "format"
+        },
+        {
+          "title": "投标文件上传方式",
+          "category": "format"
+        },
+        {
+          "title": "逾期上传投标文件不被接受",
+          "category": "format"
+        },
+        {
+          "title": "投标文件修改撤回规定",
+          "category": "format"
+        },
+        {
+          "title": "招标文件获取时间及方式",
+          "category": "format"
         },
         {
           "title": "采购预算1323846.72元",
@@ -800,139 +1046,91 @@
           "category": "other"
         },
         {
-          "title": "服务地点中原西路16号",
+          "title": "服务地点",
           "category": "other"
         },
         {
-          "title": "投标有效期90日历天",
+          "title": "付款方式按月结算",
           "category": "other"
         },
         {
-          "title": "不接受联合体投标",
+          "title": "人员最低工资标准及社保",
           "category": "other"
         },
         {
-          "title": "一次性固定报价含全部费用",
+          "title": "保密纪律要求",
           "category": "other"
         },
         {
-          "title": "执行最低工资标准并缴社保",
+          "title": "卫生保洁服务频次标准",
           "category": "other"
         },
         {
-          "title": "保密纪律管理要求",
+          "title": "政治纪律要求",
           "category": "other"
         },
         {
-          "title": "卫生保洁频次标准",
+          "title": "综合管理要求",
           "category": "other"
         },
         {
-          "title": "员工统一着装规范上岗",
+          "title": "员工管理及费用承担",
           "category": "other"
         },
         {
-          "title": "员工工资社保及意外由供应商承担",
+          "title": "人员身体健康及用工手续",
           "category": "other"
         },
         {
-          "title": "按月结算付款方式",
+          "title": "服务考核百分制",
           "category": "other"
         },
         {
-          "title": "月度考核低于85分为不合格",
+          "title": "合同签订时限",
           "category": "other"
         },
         {
-          "title": "服务人员无违法犯罪记录",
+          "title": "知识产权责任",
           "category": "other"
         },
         {
-          "title": "投标文件上传截止时间",
-          "category": "format"
-        },
-        {
-          "title": "开标时间及远程不见面开标",
-          "category": "format"
-        },
-        {
-          "title": "开标前半小时签到并保持在线",
-          "category": "format"
-        },
-        {
-          "title": "使用本单位CA证书远程解密",
-          "category": "format"
-        },
-        {
-          "title": "投标文件组成及编写顺序",
-          "category": "format"
-        },
-        {
-          "title": "上传加密电子投标文件",
-          "category": "format"
-        },
-        {
-          "title": "签字盖章须用CA印章",
-          "category": "format"
-        },
-        {
-          "title": "投标语言为中文",
-          "category": "format"
-        },
-        {
-          "title": "开标一览表按格式填写",
-          "category": "format"
-        },
-        {
-          "title": "分项报价明细表明确成本构成",
-          "category": "format"
-        },
-        {
-          "title": "不得擅自修改招标文件格式条款",
-          "category": "format"
-        },
-        {
-          "title": "投标文件上传后可修改撤回时限",
-          "category": "format"
-        },
-        {
-          "title": "投标报价51分",
-          "category": "scoring"
-        },
-        {
-          "title": "项目经理经验3分",
-          "category": "scoring"
-        },
-        {
-          "title": "合同业绩6分",
-          "category": "scoring"
-        },
-        {
-          "title": "体系认证3分",
-          "category": "scoring"
-        },
-        {
-          "title": "服务方案5分",
-          "category": "scoring"
-        },
-        {
-          "title": "人员管理与培训方案16分",
-          "category": "scoring"
-        },
-        {
-          "title": "应急处理方案16分",
-          "category": "scoring"
-        },
-        {
-          "title": "综合评分法定标原则",
+          "title": "履约验收要求",
           "category": "other"
         },
         {
-          "title": "知识产权侵权责任由中标人承担",
+          "title": "违约责任",
           "category": "other"
         },
         {
-          "title": "合同签订时限2日",
+          "title": "服务人员政治审查",
+          "category": "other"
+        },
+        {
+          "title": "合同费用包含全部成本",
+          "category": "other"
+        },
+        {
+          "title": "人员调换报备",
+          "category": "other"
+        },
+        {
+          "title": "保密特殊要求",
+          "category": "other"
+        },
+        {
+          "title": "合同续签及交接",
+          "category": "other"
+        },
+        {
+          "title": "争议解决方式",
+          "category": "other"
+        },
+        {
+          "title": "定标原则",
+          "category": "other"
+        },
+        {
+          "title": "中小企业优惠政策",
           "category": "other"
         }
       ],
@@ -941,16 +1139,16 @@
         "buyer": "郑州市公安局中原分局",
         "budget": "1323846.72元",
         "deadline": "2026年12月15日9时30分",
-        "notes": "采购编号郑财招标采购-2026-444；集中采购机构为郑州市公共资源交易中心；服务期限一年；服务地点郑州市中原区中原西路16号；采用综合评分法、远程不见面开标；本项目只面向中小微企业、监狱企业或残疾人福利单位采购；不接受联合体投标。",
+        "notes": "采购编号郑财招标采购-2026-444；集中采购机构郑州市公共资源交易中心；服务期限一年；服务地点郑州市中原区中原西路16号；综合评分法；不接受联合体；只面向中小微企业、监狱企业或残疾人福利单位采购。",
         "counts": {
-          "total": 60,
-          "qualification": 9,
-          "scoring": 7,
-          "disqualification": 15,
-          "format": 12,
-          "other": 17
+          "total": 77,
+          "qualification": 13,
+          "scoring": 8,
+          "disqualification": 17,
+          "format": 15,
+          "other": 24
         },
-        "mandatory": 47,
+        "mandatory": 66,
         "source_chars": 24250,
         "truncated": true
       },
@@ -962,6 +1160,26 @@
         "precision": 1.0,
         "missing": []
       },
+      "pred_rules": [
+        {
+          "kind": "price_limit",
+          "value": 1323846.72,
+          "unit": "元",
+          "quote": "采购预算：1323846.72元；投标报价不允许高于财政预算限额。"
+        },
+        {
+          "kind": "validity_days",
+          "value": 90.0,
+          "unit": "天",
+          "quote": "※投标有效期：自开标之日起90日历天。投标文件的有效期比本须知规定的有效期短的投标将被拒绝。"
+        },
+        {
+          "kind": "duration_days",
+          "value": 365.0,
+          "unit": "天",
+          "quote": "服务期限：一年。"
+        }
+      ],
       "pred_rule_count": 3,
       "compliance": {
         "total": 3,
@@ -976,17 +1194,17 @@
           "message": "报价 140 万元 超过最高限价 132.385 万元，超出 7.61533 万元"
         },
         {
-          "kind": "duration_days",
-          "status": "pass",
-          "message": "工期 365 天 ≤ 要求 365 天"
-        },
-        {
           "kind": "validity_days",
           "status": "pass",
           "message": "投标有效期 90 天 ≥ 要求 90 天"
+        },
+        {
+          "kind": "duration_days",
+          "status": "pass",
+          "message": "工期 365 天 ≤ 要求 365 天"
         }
       ],
-      "elapsed_s": 17.6
+      "elapsed_s": 42.5
     },
     {
       "id": "seed-001",
@@ -995,7 +1213,7 @@
       "text_chars": 735,
       "requirements": {
         "gold": 22,
-        "pred": 24,
+        "pred": 25,
         "matched": 22,
         "recall": 1.0,
         "precision": 1.0,
@@ -1016,7 +1234,7 @@
           }
         ]
       },
-      "pred_requirement_count": 24,
+      "pred_requirement_count": 25,
       "predictions": [
         {
           "title": "未按要求密封签署盖章即废标",
@@ -1043,7 +1261,7 @@
           "category": "disqualification"
         },
         {
-          "title": "独立承担民事责任及营业执照",
+          "title": "具有独立承担民事责任的能力",
           "category": "qualification"
         },
         {
@@ -1051,36 +1269,16 @@
           "category": "qualification"
         },
         {
-          "title": "近三年政务数据平台业绩",
+          "title": "近三年2个300万以上政务数据平台业绩",
           "category": "qualification"
         },
         {
-          "title": "项目经理PMP及社保证明",
+          "title": "项目经理须持PMP并提供社保",
           "category": "qualification"
         },
         {
-          "title": "投标文件份数要求",
-          "category": "format"
-        },
-        {
-          "title": "投标截止时间",
-          "category": "format"
-        },
-        {
-          "title": "投标保证金5万元",
-          "category": "format"
-        },
-        {
-          "title": "预算及最高限价486万元",
-          "category": "disqualification"
-        },
-        {
-          "title": "工期120日历日上线试运行",
-          "category": "other"
-        },
-        {
-          "title": "质保期3年免费运维",
-          "category": "other"
+          "title": "评标办法：技术55商务25价格20",
+          "category": "scoring"
         },
         {
           "title": "总体技术方案20分",
@@ -1113,6 +1311,30 @@
         {
           "title": "价格部分20分基准价法",
           "category": "scoring"
+        },
+        {
+          "title": "投标截止时间2026-12-20 09:30",
+          "category": "format"
+        },
+        {
+          "title": "投标文件份数：正本1副本4电子1",
+          "category": "format"
+        },
+        {
+          "title": "投标保证金5万元",
+          "category": "format"
+        },
+        {
+          "title": "预算金额及最高限价486万元",
+          "category": "other"
+        },
+        {
+          "title": "工期120日历日上线试运行",
+          "category": "other"
+        },
+        {
+          "title": "质保期3年免费运维及响应",
+          "category": "other"
         }
       ],
       "summary": {
@@ -1120,14 +1342,14 @@
         "buyer": "某市大数据管理局",
         "budget": "人民币 486 万元（最高限价 486 万元）",
         "deadline": "2026 年 12 月 20 日 09:30（北京时间）",
-        "notes": "投标有效期 90 日；投标保证金 5 万元；工期 120 日历日；质保期 3 年免费运维及响应。",
+        "notes": "评标办法：技术部分 55 分、商务部分 25 分、价格部分 20 分；投标有效期 90 日；投标保证金 5 万元；工期 120 日历日；质保期 3 年。",
         "counts": {
-          "total": 24,
+          "total": 25,
           "qualification": 4,
-          "scoring": 8,
-          "disqualification": 7,
+          "scoring": 9,
+          "disqualification": 6,
           "format": 3,
-          "other": 2
+          "other": 3
         },
         "mandatory": 16,
         "source_chars": 735,
@@ -1141,6 +1363,38 @@
         "precision": 1.0,
         "missing": []
       },
+      "pred_rules": [
+        {
+          "kind": "price_limit",
+          "value": 4860000.0,
+          "unit": "元",
+          "quote": "投标报价超过最高限价 486 万元的。"
+        },
+        {
+          "kind": "deposit_amount",
+          "value": 50000.0,
+          "unit": "元",
+          "quote": "未在投标截止时间前足额提交投标保证金人民币 5 万元的。"
+        },
+        {
+          "kind": "validity_days",
+          "value": 90.0,
+          "unit": "天",
+          "quote": "投标有效期为 90 日，投标文件中承诺有效期不足 90 日的。"
+        },
+        {
+          "kind": "duration_days",
+          "value": 120.0,
+          "unit": "天",
+          "quote": "工期：120 日历日内上线试运行。"
+        },
+        {
+          "kind": "warranty_years",
+          "value": 3.0,
+          "unit": "年",
+          "quote": "质保期：3 年免费运维及响应。"
+        }
+      ],
       "pred_rule_count": 5,
       "compliance": {
         "total": 5,
@@ -1175,7 +1429,7 @@
           "message": "质保期 3 年 ≥ 要求 3 年"
         }
       ],
-      "elapsed_s": 6.1
+      "elapsed_s": 5.5
     },
     {
       "id": "seed-002",
@@ -1211,7 +1465,7 @@
           "category": "disqualification"
         },
         {
-          "title": "服务期不满足365日历日即无效",
+          "title": "服务期不满足 365 日历日即无效",
           "category": "disqualification"
         },
         {
@@ -1223,89 +1477,89 @@
           "category": "qualification"
         },
         {
-          "title": "具备ISO20000认证证书",
+          "title": "具备 ISO20000 体系认证证书",
           "category": "qualification"
         },
         {
-          "title": "具备ITSS二级及以上证书",
+          "title": "具备 ITSS 运维标准符合性证书二级及以上",
           "category": "qualification"
         },
         {
-          "title": "近三年三级医院运维业绩至少1个",
+          "title": "近三年至少 1 个三级医院运维业绩",
           "category": "qualification"
         },
         {
-          "title": "预算金额及最高限价180万元",
-          "category": "other"
+          "title": "评审办法：综合评分法满分 100 分",
+          "category": "scoring"
         },
         {
-          "title": "服务期365日历日",
-          "category": "other"
+          "title": "价格分 30 分",
+          "category": "scoring"
         },
         {
-          "title": "质保期1年",
-          "category": "other"
+          "title": "运维服务方案 20 分",
+          "category": "scoring"
         },
         {
-          "title": "投标截止时间2026年11月10日14:00",
+          "title": "应急响应方案 15 分",
+          "category": "scoring"
+        },
+        {
+          "title": "服务团队配置 10 分",
+          "category": "scoring"
+        },
+        {
+          "title": "类似业绩 5 分",
+          "category": "scoring"
+        },
+        {
+          "title": "企业资质 10 分",
+          "category": "scoring"
+        },
+        {
+          "title": "体系认证 10 分",
+          "category": "scoring"
+        },
+        {
+          "title": "投标截止时间 2026-11-10 14:00",
           "category": "format"
         },
         {
-          "title": "响应文件正本1份副本3份",
+          "title": "响应文件正本 1 份副本 3 份",
           "category": "format"
         },
         {
-          "title": "价格部分30分",
-          "category": "scoring"
+          "title": "磋商保证金人民币 2 万元",
+          "category": "format"
         },
         {
-          "title": "技术部分50分",
-          "category": "scoring"
+          "title": "预算金额及最高限价 180 万元",
+          "category": "other"
         },
         {
-          "title": "运维服务方案20分",
-          "category": "scoring"
+          "title": "服务期 365 日历日",
+          "category": "other"
         },
         {
-          "title": "应急响应方案15分",
-          "category": "scoring"
-        },
-        {
-          "title": "服务团队配置10分",
-          "category": "scoring"
-        },
-        {
-          "title": "类似业绩5分",
-          "category": "scoring"
-        },
-        {
-          "title": "商务部分20分",
-          "category": "scoring"
-        },
-        {
-          "title": "企业资质10分",
-          "category": "scoring"
-        },
-        {
-          "title": "体系认证10分",
-          "category": "scoring"
+          "title": "质保期 1 年",
+          "category": "other"
         }
       ],
       "summary": {
         "project_name": "某市人民医院信息系统运维服务采购",
         "buyer": "某市人民医院",
-        "budget": "人民币180万元，最高限价180万元",
-        "deadline": "2026年11月10日14:00（北京时间）",
-        "notes": "竞争性磋商；服务期365日历日；质保期1年；磋商保证金2万元",
+        "budget": "人民币 180 万元，最高限价 180 万元",
+        "deadline": "2026 年 11 月 10 日 14:00（北京时间）",
+        "notes": "竞争性磋商；服务期 365 日历日；质保期 1 年；磋商保证金 2 万元",
         "counts": {
           "total": 22,
           "qualification": 4,
-          "scoring": 9,
+          "scoring": 8,
           "disqualification": 4,
-          "format": 2,
+          "format": 3,
           "other": 3
         },
-        "mandatory": 10,
+        "mandatory": 14,
         "source_chars": 515,
         "truncated": false
       },
@@ -1317,6 +1571,32 @@
         "precision": 1.0,
         "missing": []
       },
+      "pred_rules": [
+        {
+          "kind": "price_limit",
+          "value": 1800000.0,
+          "unit": "元",
+          "quote": "报价超过最高限价 180 万元的。"
+        },
+        {
+          "kind": "duration_days",
+          "value": 365.0,
+          "unit": "天",
+          "quote": "服务期不满足 365 日历日的。"
+        },
+        {
+          "kind": "deposit_amount",
+          "value": 20000.0,
+          "unit": "元",
+          "quote": "未在截止时间前提交磋商保证金人民币 2 万元的。"
+        },
+        {
+          "kind": "warranty_years",
+          "value": 1.0,
+          "unit": "年",
+          "quote": "质保期：1 年。"
+        }
+      ],
       "pred_rule_count": 4,
       "compliance": {
         "total": 4,
@@ -1346,7 +1626,7 @@
           "message": "质保期 1 年 ≥ 要求 1 年"
         }
       ],
-      "elapsed_s": 4.3
+      "elapsed_s": 4.0
     },
     {
       "id": "seed-003",
@@ -1355,7 +1635,7 @@
       "text_chars": 493,
       "requirements": {
         "gold": 19,
-        "pred": 17,
+        "pred": 22,
         "matched": 19,
         "recall": 1.0,
         "precision": 1.0,
@@ -1365,7 +1645,7 @@
         "extras": [],
         "category_wrong": []
       },
-      "pred_requirement_count": 17,
+      "pred_requirement_count": 22,
       "predictions": [
         {
           "title": "未按规定密封签署盖章即废标",
@@ -1396,7 +1676,7 @@
           "category": "qualification"
         },
         {
-          "title": "所投产品须有3C认证证书",
+          "title": "所投产品须具有3C认证证书",
           "category": "qualification"
         },
         {
@@ -1404,7 +1684,7 @@
           "category": "qualification"
         },
         {
-          "title": "价格部分40分低价优先法",
+          "title": "评分办法：价格40技术40商务20",
           "category": "scoring"
         },
         {
@@ -1412,15 +1692,35 @@
           "category": "scoring"
         },
         {
+          "title": "实施方案10分",
+          "category": "scoring"
+        },
+        {
+          "title": "售后服务10分",
+          "category": "scoring"
+        },
+        {
           "title": "类似业绩10分",
           "category": "scoring"
+        },
+        {
+          "title": "企业资质6分",
+          "category": "scoring"
+        },
+        {
+          "title": "项目团队4分",
+          "category": "scoring"
+        },
+        {
+          "title": "投标截止时间2026年10月15日09:00",
+          "category": "format"
         },
         {
           "title": "投标文件正本1份副本2份",
           "category": "format"
         },
         {
-          "title": "投标截止时间2026年10月15日09:00",
+          "title": "投标保证金人民币1万元",
           "category": "format"
         },
         {
@@ -1428,7 +1728,7 @@
           "category": "other"
         },
         {
-          "title": "交货期45日历日内完成安装调试",
+          "title": "交货期45日历日",
           "category": "other"
         },
         {
@@ -1441,13 +1741,13 @@
         "buyer": "某区教育局",
         "budget": "人民币 320 万元（最高限价 320 万元）",
         "deadline": "2026 年 10 月 15 日 09:00（北京时间）",
-        "notes": "交货期：合同签订后 45 日历日内完成安装调试；质保期：3 年；投标保证金人民币 1 万元。",
+        "notes": "公开招标；交货期合同签订后 45 日历日；质保期 3 年；投标保证金 1 万元。",
         "counts": {
-          "total": 17,
+          "total": 22,
           "qualification": 4,
-          "scoring": 3,
+          "scoring": 7,
           "disqualification": 5,
-          "format": 2,
+          "format": 3,
           "other": 3
         },
         "mandatory": 14,
@@ -1462,6 +1762,32 @@
         "precision": 1.0,
         "missing": []
       },
+      "pred_rules": [
+        {
+          "kind": "price_limit",
+          "value": 3200000.0,
+          "unit": "元",
+          "quote": "投标报价超过最高限价 320 万元的。"
+        },
+        {
+          "kind": "deposit_amount",
+          "value": 10000.0,
+          "unit": "元",
+          "quote": "未提交投标保证金人民币 1 万元的。"
+        },
+        {
+          "kind": "duration_days",
+          "value": 45.0,
+          "unit": "天",
+          "quote": "交货期不满足 45 日历日的。"
+        },
+        {
+          "kind": "warranty_years",
+          "value": 3.0,
+          "unit": "年",
+          "quote": "质保期：3 年。"
+        }
+      ],
       "pred_rule_count": 4,
       "compliance": {
         "total": 4,
@@ -1491,7 +1817,7 @@
           "message": "质保期 3 年 ≥ 要求 3 年"
         }
       ],
-      "elapsed_s": 5.5
+      "elapsed_s": 4.1
     }
   ]
 }

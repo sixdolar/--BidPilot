@@ -78,6 +78,10 @@ async def run_case(settings: Any, case: dict[str, Any], with_rules: bool) -> dic
     if with_rules:
         rules = await extract_rules(settings, requirements)
         result["rules"] = score_rules(list(gold.get("rules") or []), rules)
+        result["pred_rules"] = [
+            {"kind": item["kind"], "value": item["value"], "unit": item.get("unit"), "quote": item.get("quote", "")}
+            for item in rules
+        ]
         result["pred_rule_count"] = len(rules)
         facts = gold.get("facts") or {}
         expected = gold.get("compliance") or {}
@@ -96,12 +100,15 @@ async def run_case(settings: Any, case: dict[str, Any], with_rules: bool) -> dic
 
 def render_markdown(settings: Any, results: list[dict[str, Any]], totals: dict[str, Any]) -> str:
     model = getattr(settings, "llm_model", "unknown")
+    failed = [item for item in results if item.get("error")]
+    ok = len(results) - len(failed)
     lines = [
         "# 标书抽取评测报告",
         "",
         f"- 生成时间：{datetime.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')}",
         f"- 模型：`{model}`",
-        f"- 用例：{totals['cases']} 个（seed 数据为合成招标文件，真实标书需自行补充）",
+        f"- 用例：{len(results)} 个（成功 {ok} / 失败 {len(failed)}；失败按 0 分计入汇总）",
+        "- 数据：`eval/cases/` 下 seed-* 为合成样例，real-* 为公开招标文件节选",
         "",
         "## 汇总（宏平均）",
         "",
@@ -129,6 +136,11 @@ def render_markdown(settings: Any, results: list[dict[str, Any]], totals: dict[s
             f"{req['precision']:.0%} | {req['category_accuracy']:.0%} | {_pct(req.get('disqualification_recall'))} | "
             f"{_pct(rule.get('recall'))} | {_pct(comp.get('accuracy'))} | {item['elapsed_s']}s |"
         )
+
+    if failed:
+        lines += ["", "## 失败用例", ""]
+        for item in failed:
+            lines.append(f"- **{item['title']}**：{item['error']}")
 
     details = [item for item in results if item["requirements"]["missing"] or item["requirements"]["extras"]]
     if details:
@@ -237,7 +249,7 @@ async def main() -> int:
         rule_info = result.get("rules") or {}
         print(f"  要求 {req['matched']}/{req['gold']}，规则 {rule_info.get('matched', 0)}/{rule_info.get('gold', 0)}")
 
-    totals = aggregate([item for item in results if "error" not in item] or results)
+    totals = aggregate(results)
     markdown = render_markdown(settings, results, totals)
 
     out_dir = Path(args.out_dir)

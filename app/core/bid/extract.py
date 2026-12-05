@@ -138,6 +138,48 @@ def _split_sections(text: str) -> list[str]:
     return sections
 
 
+# 条款里的"关键句"往往只占章节很小一段，整章保留会迅速耗尽预算。
+# 超长章节压缩成"标题 + 开头 + 关键词窗口"，既保住上下文，又不让模板正文挤掉评分办法。
+_CRITICAL_RE = re.compile(
+    r"评分细则|评分标准|评审方法|评审流程|评标办法|综合评分法|评分办法|满分|报价分|商务技术"
+    r"|递交截止|投标截止|提交截止|开标时间|资格要求|申请人的资格|特定资格|有效期|效期|质保期|服务期|工期"
+    r"|保证金|最高限价|预算金额|第二十二条"
+)
+_SECTION_HEAD = 600
+_SECTION_WINDOW = 300
+_SECTION_CAP = 4000
+_RESERVE_GROUPS: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("评分细则", "评分标准", "评审方法", "评审流程", "评标办法", "综合评分法"), 4),
+    (("递交截止", "投标截止", "提交截止", "开标时间"), 4),
+    (("资格要求", "申请人的资格", "特定资格"), 4),
+    (("货物需求", "采购需求", "技术参数", "服务要求", "技术规格"), 2),
+)
+
+
+def _condense_section(section: str) -> str:
+    """超长章节只保留标题、开头和关键句附近窗口，避免整章占满预算。"""
+    if len(section) <= _SECTION_CAP:
+        return section
+    spans: list[tuple[int, int]] = [(0, min(_SECTION_HEAD, len(section)))]
+    for match in _CRITICAL_RE.finditer(section):
+        spans.append((max(0, match.start() - _SECTION_WINDOW), min(len(section), match.end() + _SECTION_WINDOW)))
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1] + 40:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    pieces: list[str] = []
+    used = 0
+    for start, end in merged:
+        if used >= _SECTION_CAP:
+            break
+        piece = section[start:end][: _SECTION_CAP - used]
+        pieces.append(piece)
+        used += len(piece)
+    return "…".join(pieces)
+
+
 def _section_score(section: str) -> int:
     return sum(weight for keywords, weight in _SECTION_WEIGHTS if any(word in section for word in keywords))
 
@@ -152,7 +194,7 @@ def select_relevant_text(text: str, limit: int = MAX_TEXT_CHARS) -> tuple[str, b
     """
     if len(text) <= limit:
         return text, False
-    sections = _split_sections(text)
+    sections = [_condense_section(section) for section in _split_sections(text)]
     # 首个章节通常是封面/公告；太长说明它本身就是模板正文，不能无条件保留。
     mandatory: list[int] = [0] if sections and len(sections[0]) <= 1_500 else []
     for index, section in enumerate(sections):
@@ -165,6 +207,21 @@ def select_relevant_text(text: str, limit: int = MAX_TEXT_CHARS) -> tuple[str, b
         ):
             mandatory.append(index)
     mandatory_set = set(mandatory)
+
+    # 评分办法/递交截止/资格要求往往藏在短章节里，绝对分值拼不过大部头"投标须知"。
+    # 每组先保底几个章节，保证模型一定看得到评分构成与截止时间。
+    for group, max_picks in _RESERVE_GROUPS:
+        ranked: list[tuple[tuple[int, int, int, int], int]] = []
+        for index, section in enumerate(sections):
+            if index in mandatory_set or not any(word in section for word in group):
+                continue
+            head_match = 0 if any(word in section[:120] for word in group) else 1
+            too_short = 0 if len(section) >= 150 else 1  # 跳过目录行，不是正文
+            ranked.append(((head_match, too_short, -_section_score(section), len(section)), index))
+        ranked.sort()
+        for _, index in ranked[:max_picks]:
+            mandatory.append(index)
+            mandatory_set.add(index)
 
     picked: list[tuple[int, str]] = []
     remaining = limit
@@ -229,6 +286,15 @@ JSON 结构：
 7. 文本可能被截断：只根据给出的内容提取，不要提及"截断"或"不完整"。
 8. 预算金额、最高限价、工期/服务期、投标有效期、质保期、投标保证金这类"项目层面数值条款"也要单独成条
    （category 按语义填 other/format/disqualification），不要只写在 summary 里。
+9. 评审办法本身必须单独成条（scoring）：标题写清是"综合评分法/最低评标价法"，detail 保留满分与
+   分值构成（如"满分 100 分，商务技术 80 分、报价 20 分"）。文件列出的每个评分项（价格分、技术分、
+   商务分、业绩分等）各自成条并填 score；禁止把一个"技术部分 40 分（参数 20、方案 10、售后 10）"
+   合并成一条。
+10. 投标文件递交截止时间/提交截止时间/投标截止时间、开标时间、开标地点或方式必须单独成条（format），
+    detail 保留具体日期时间；不要因为公告里已经写过一次就省略。
+11. 资格性审查/符合性审查里的通用条款要逐条提取：政府采购法第二十二条规定、失信被执行人/重大税收
+    违法/政府采购严重违法失信名单查询、联合体、转包与分包、特定行业资格等，不要因为"是通用条款"
+    而省略，也不要归到 disqualification。
 """
 
 
@@ -375,20 +441,37 @@ async def extract_requirements(settings: Settings, text: str) -> tuple[dict[str,
 
     content, truncated = select_relevant_text(text)
     model = build_chat_model(settings, streaming=False, temperature=0.0)
-    try:
-        response = await model.ainvoke(
-            [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=_user_prompt(content))]
-        )
-    except Exception as exc:  # noqa: BLE001 - 网络/鉴权/限流都统一转成业务错误
-        raise BidExtractionError(f"调用大模型失败：{exc}") from exc
+    messages: list[Any] = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=_user_prompt(content))]
+    payload: dict[str, Any] | None = None
+    for attempt in range(2):
+        try:
+            response = await model.ainvoke(messages)
+        except Exception as exc:  # noqa: BLE001 - 网络/鉴权/限流都统一转成业务错误
+            raise BidExtractionError(f"调用大模型失败：{exc}") from exc
 
-    raw = response.content
-    if isinstance(raw, list):
-        raw = "".join(str(part.get("text", "")) for part in raw if isinstance(part, dict))
-    elif not isinstance(raw, str):
-        raw = str(raw)
+        raw = response.content
+        if isinstance(raw, list):
+            raw = "".join(str(part.get("text", "")) for part in raw if isinstance(part, dict))
+        elif not isinstance(raw, str):
+            raw = str(raw)
 
-    summary, requirements = normalize_payload(parse_model_output(raw))
+        try:
+            payload = parse_model_output(raw)
+            break
+        except BidExtractionError as exc:
+            if attempt == 1:
+                raise
+            # 输出被 max_tokens 截断时 JSON 通常缺后半段；带修复提示重试一次，
+            # 比直接判失败更接近生产里的“重试即恢复”。
+            messages.append(
+                HumanMessage(
+                    content=f"上一次输出不是合法 JSON（{exc}）。请重新输出完整 JSON 对象，确保结尾的 }} 与 ] 齐全。"
+                )
+            )
+
+    if payload is None:
+        raise BidExtractionError("模型没有返回可解析的 JSON")
+    summary, requirements = normalize_payload(payload)
     if not requirements:
         raise BidExtractionError("模型没有抽取到任何要求条目，请检查文件内容或更换模型")
 

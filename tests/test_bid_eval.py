@@ -92,7 +92,7 @@ def test_score_requirements_reports_missing() -> None:
     assert score["recall"] == 0.0
 
 
-def test_score_rules_tolerance_and_operator() -> None:
+def test_score_rules_matches_value_and_ignores_operator() -> None:
     gold = [
         {"kind": "price_limit", "value": 4860000},
         {"kind": "duration_days", "value": 120, "operator": "<="},
@@ -100,11 +100,15 @@ def test_score_rules_tolerance_and_operator() -> None:
     pred = [
         {"kind": "price_limit", "value": 4_860_000.0, "operator": "<="},
         {"kind": "duration_days", "value": 120, "operator": ">="},
+        {"kind": "validity_days", "value": 90, "operator": ">="},
     ]
+
     score = score_rules(gold, pred)
-    assert score["matched"] == 1
-    assert score["recall"] == 0.5
-    assert score["missing"] == ["duration_days=120"]
+
+    # 方向错误交给 compliance 判定准确率去暴露；规则指标只看数值有没有读到。
+    assert score["matched"] == 2
+    assert score["recall"] == 1.0
+    assert score["precision"] == round(2 / 3, 4)
 
 
 def test_score_compliance_reports_wrong_verdict() -> None:

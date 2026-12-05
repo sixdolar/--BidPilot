@@ -59,6 +59,7 @@ def build_chat_model(settings: Settings, *, streaming: bool = True, temperature:
         api_key=settings.llm_api_key,
         temperature=settings.llm_temperature if temperature is None else temperature,
         timeout=settings.llm_timeout_seconds,
+        max_tokens=settings.llm_max_tokens,
         max_retries=2,
         streaming=streaming,
     )

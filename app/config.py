@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     llm_model: str = "deepseek-chat"
     llm_temperature: float = 0.2
     llm_timeout_seconds: int = 120
+    llm_max_tokens: int = 8192
     embedding_base_url: str = ""
     embedding_api_key: str = ""
     embedding_model: str = "text-embedding-3-small"

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.core.bid.rules import (
     MAX_RULE_CANDIDATES,
+    _merge_inferred,
     _rule_candidates,
     clean_facts,
     compliance_counts,
@@ -121,6 +122,63 @@ def test_infer_rules_reads_numbers_when_model_misses() -> None:
     assert by_kind["deposit_amount"]["value"] == 50000
     # 未知 id 的条目不会被兜底规则引用，避免外键写入失败。
     assert infer_rules(items, {"r-price"})[0]["requirement_id"] == "r-price"
+
+
+def test_infer_rules_understands_chinese_numerals() -> None:
+    items = [
+        {"id": "r-service", "category": "other", "title": "服务期限", "detail": "服务期限一年"},
+        {"id": "r-warranty", "category": "other", "title": "质保期", "detail": "质保期三年"},
+        {"id": "r-validity", "category": "disqualification", "title": "投标有效期", "detail": "投标有效期九十天"},
+    ]
+    by_kind = {rule["kind"]: rule for rule in infer_rules(items, {"r-service", "r-warranty", "r-validity"})}
+
+    assert by_kind["duration_days"]["value"] == 365
+    assert by_kind["warranty_years"]["value"] == 3
+    assert by_kind["validity_days"]["value"] == 90
+
+
+def test_infer_rules_prefers_title_hint_over_history_dates() -> None:
+    items = [
+        {
+            "id": "r-history",
+            "category": "scoring",
+            "title": "合同业绩 6 分",
+            "detail": "提供 2023 年 1 月 1 日起至今签订的合同，单份合同服务期限≥12 个月，每份得 2 分。",
+        },
+        {"id": "r-service", "category": "other", "title": "服务期限", "detail": "服务期限一年。"},
+    ]
+    by_kind = {rule["kind"]: rule for rule in infer_rules(items, {"r-history", "r-service"})}
+
+    assert by_kind["duration_days"]["requirement_id"] == "r-service"
+    assert by_kind["duration_days"]["value"] == 365
+
+
+def test_merge_prefers_regex_duration_when_model_adds_extension() -> None:
+    model_rules = [
+        {
+            "requirement_id": "r1",
+            "kind": "duration_days",
+            "operator": "<=",
+            "value": 730.0,
+            "unit": "天",
+            "quote": "服务期 1 年，最多延长 1 年",
+        }
+    ]
+    inferred = [
+        {
+            "requirement_id": "r1",
+            "kind": "duration_days",
+            "operator": "<=",
+            "value": 365.0,
+            "unit": "天",
+            "quote": "服务期",
+        }
+    ]
+
+    merged = _merge_inferred(model_rules, inferred)
+
+    assert len(merged) == 1
+    assert merged[0]["value"] == 365.0
 
 
 def test_evaluate_rules_is_deterministic_and_sorted() -> None:

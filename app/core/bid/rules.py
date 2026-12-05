@@ -96,6 +96,9 @@ JSON 结构：
 5. 最多 20 条，按原文顺序输出；
 6. duration_days 统一换算成"天"：原文写"1 年"按 365 天、"6 个月"按 180 天、"两年"按 730 天；
    warranty_years 保留"年"为单位（"3 年"输出 3，"24 个月"输出 2）。
+7. 条款同时给出基础期限与可延长期限时（如"服务期 1 年，最多延长 1 年"），只取基础期限（365 天），
+   不要把可延长期叠加进去。
+8. 中文数字也要换算：如"一年"按 365 天、"十二个月"按 1 年、"九十天"按 90 天。
 """
 
 
@@ -199,6 +202,55 @@ _DAYS_RE = re.compile(r"([0-9]+)\s*(?:个)?(?:日历天|天|日)")
 _YEARS_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*年")
 _MONTHS_RE = re.compile(r"([0-9]+)\s*个月")
 
+_CN_DIGITS = {
+    "零": 0,
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+}
+_CN_UNITS_RE = re.compile(r"([一二两三四五六七八九十百]+)\s*(?:个)?\s*(日历天|天|日|个月|月|年)")
+
+
+def _cn_to_int(token: str) -> int | None:
+    """把"一年""十二个月"里的中文数字转成整数，供正则统一处理。"""
+    if not token:
+        return None
+    total = 0
+    current = 0
+    for char in token:
+        if char in _CN_DIGITS:
+            current = _CN_DIGITS[char]
+        elif char == "十":
+            total += (current or 1) * 10
+            current = 0
+        elif char == "百":
+            total += (current or 1) * 100
+            current = 0
+        else:
+            return None
+    return total + current
+
+
+def _normalize_cn_units(text: str) -> str:
+    """招标文件常写"服务期一年""质保期三年"，先转成阿拉伯数字再交给正则。"""
+
+    def repl(match: re.Match[str]) -> str:
+        value = _cn_to_int(match.group(1))
+        if value is None:
+            return match.group(0)
+        unit = match.group(2)
+        # "一个月"在数值解析里更稳定的写法是 "1 个月"。
+        return f"{value}{unit}" if unit != "个月" else f"{value} 个月"
+
+    return _CN_UNITS_RE.sub(repl, text)
+
 
 def _first_number(pattern: re.Pattern[str], text: str) -> float | None:
     match = pattern.search(text)
@@ -211,6 +263,7 @@ def _first_number(pattern: re.Pattern[str], text: str) -> float | None:
 
 
 def _duration_days(text: str) -> float | None:
+    text = _normalize_cn_units(text)
     days = _first_number(_DAYS_RE, text)
     if days is not None:
         return days
@@ -224,6 +277,7 @@ def _duration_days(text: str) -> float | None:
 
 
 def _years_value(text: str) -> float | None:
+    text = _normalize_cn_units(text)
     years = _first_number(_YEARS_RE, text)
     if years is not None:
         return years
@@ -233,15 +287,39 @@ def _years_value(text: str) -> float | None:
     return None
 
 
+_CN_MONEY_RE = re.compile(r"([一二两三四五六七八九十百]+)\s*(万元|万)")
+
+
 def _money_yuan(text: str) -> float | None:
-    match = _AMOUNT_RE.search(text)
+    def repl(match: re.Match[str]) -> str:
+        value = _cn_to_int(match.group(1))
+        if value is None:
+            return match.group(0)
+        return f"{value} {match.group(2)}"
+
+    normalized = _CN_MONEY_RE.sub(repl, text)
+    match = _AMOUNT_RE.search(normalized)
     if match is not None:
         value = float(match.group(1))
         return value * 10_000 if "万" in match.group(2) else value
-    if "元" in text:
-        plain = _first_number(re.compile(r"([0-9]+(?:\.[0-9]+)?)"), text)
+    if "元" in normalized:
+        plain = _first_number(re.compile(r"([0-9]+(?:\.[0-9]+)?)"), normalized)
         return plain
     return None
+
+
+_DATE_RE = re.compile(r"\d{4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?")
+_SEGMENT_SPLIT_RE = re.compile(r"[；;。\n]")
+
+
+def _strip_dates(text: str) -> str:
+    """去掉"2023 年 1 月 1 日"这类日期，避免把"1 日"误读成工期 1 天。"""
+    return _DATE_RE.sub(" ", text)
+
+
+def _segments_with(text: str, words: tuple[str, ...]) -> list[str]:
+    clean = _strip_dates(text)
+    return [segment for segment in _SEGMENT_SPLIT_RE.split(clean) if any(word in segment for word in words)]
 
 
 def infer_rules(candidates: list[dict[str, Any]], known_ids: set[str]) -> list[dict[str, Any]]:
@@ -267,17 +345,24 @@ def infer_rules(candidates: list[dict[str, Any]], known_ids: set[str]) -> list[d
     found: list[dict[str, Any]] = []
     for kind, words, operator, unit in hints:
         extractor = extractors[kind]
-        for item in candidates:
+        # 标题里就带提示词的条目更可能是"项目层面的约束"，优先于正文里顺带提到的情况
+        # （例如"合同业绩 6 分：单份合同服务期限≥12 个月"讲的是历史业绩，不是本项目工期）。
+        ordered = sorted(
+            candidates,
+            key=lambda item: 0 if any(word in str(item.get("title") or "") for word in words) else 1,
+        )
+        for item in ordered:
             requirement_id = str(item.get("id") or "")
             if requirement_id not in known_ids:
                 continue
             text = f"{item.get('title') or ''} {item.get('detail') or ''}"
-            if not any(word in text for word in words):
+            segments = _segments_with(text, words)
+            if not segments:
                 continue
             if kind == "warranty_years" and ("到货" in text or "效期不低于" in text):
                 # "质保期（到货有效期）12 个月"说的是试剂货架期，不是质保承诺。
                 continue
-            number = extractor(text)
+            number = extractor(" ".join(segments))
             if number is None or number <= 0:
                 continue
             found.append(
@@ -295,8 +380,21 @@ def infer_rules(candidates: list[dict[str, Any]], known_ids: set[str]) -> list[d
 
 
 def _merge_inferred(rules: list[dict[str, Any]], inferred: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    kinds = {rule["kind"] for rule in rules}
-    merged = list(rules)
+    """模型规则为主，正则兜底补缺；工期类冲突时以正则为准。
+
+    模型对"服务期 1 年，最多延长 1 年"经常把两段相加（730 天），而正则只读标题里
+    的基础期限（365 天）。工期属于确定值，这类数值冲突用正则覆盖，避免同一份文件
+    两次评测给出不同的规则数。
+    """
+    by_kind = {rule["kind"]: rule for rule in inferred}
+    merged: list[dict[str, Any]] = []
+    for rule in rules:
+        fallback = by_kind.get(rule["kind"])
+        if rule["kind"] == "duration_days" and fallback and abs(float(rule["value"]) - float(fallback["value"])) >= 90:
+            merged.append(fallback)
+            continue
+        merged.append(rule)
+    kinds = {rule["kind"] for rule in merged}
     for rule in inferred:
         if rule["kind"] in kinds:
             continue

@@ -92,7 +92,11 @@ def _value_matches(expected: float, actual: float, tolerance: float = 0.005) -> 
 
 
 def score_rules(gold_rules: list[dict[str, Any]], pred_rules: list[dict[str, Any]]) -> dict[str, Any]:
-    """按 (kind, value) 匹配，operator 缺省时忽略；返回召回/精确与漏抽明细。"""
+    """按 (kind, value) 匹配，返回召回/精确与漏抽明细。
+
+    不比较 operator：同一条"服务期 1 年"既可读成上限也可读成下限，方向错误会由
+    compliance 判定准确率暴露；规则指标只看"有没有读到这个数"。
+    """
     used: set[int] = set()
     matched = 0
     missing: list[str] = []
@@ -101,8 +105,6 @@ def score_rules(gold_rules: list[dict[str, Any]], pred_rules: list[dict[str, Any
             if index in used or pred.get("kind") != gold.get("kind"):
                 continue
             if not _value_matches(float(gold.get("value") or 0), float(pred.get("value") or 0)):
-                continue
-            if gold.get("operator") and pred.get("operator") != gold.get("operator"):
                 continue
             used.add(index)
             matched += 1
