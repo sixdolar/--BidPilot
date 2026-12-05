@@ -263,6 +263,7 @@ docker compose up -d --build        # postgres + redis + agent，entrypoint 自�
 
 - **数据库**：默认 PostgreSQL 17（`DATABASE_URL=postgresql+asyncpg://...`），连接池 `DB_POOL_SIZE`/`DB_MAX_OVERFLOW`；schema 由 Alembic 管理，`ENVIRONMENT=prod` 下不会自动建表
 - **迁移**：容器启动时 `scripts/docker-entrypoint.sh` 先跑 `alembic upgrade head` 再启动应用；迁移失败会直接退出，避免"表结构不对但服务还在跑"
+- **最小权限**：应用用只有 DML 权限的账号（如 `bidpilot`），迁移用 owner 执行；`AUTO_CREATE_TABLES=false` 时应用连建表都会失败，这是预期。建账号与授权的 SQL 见 [03-部署上线手册 4.6](docs/learning/03-部署上线手册.md)
 - **限流**：`REDIS_URL` 存在时自动用 Redis 固定窗口，多副本共享计数；Redis 故障时自动降级为进程内限流并打一条告警，`/readyz` 会标记 `rate_limiter: redis (degraded)`
 - 由网关/Ingress 终止 TLS；`SECRET_KEY` 使用 32 字节以上随机值，`ENVIRONMENT=prod` 会拒绝默认密钥与 `CORS_ORIGINS=*`
 - 会话与消息已全部落库，服务本身无状态，可直接水平扩容
