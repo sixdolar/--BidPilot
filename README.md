@@ -1,4 +1,4 @@
-# 标航 BidPilot · 投标应答助手
+﻿# 标航 BidPilot · 投标应答助手
 
 [![CI](https://github.com/sixdolar/--BidPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/sixdolar/--BidPilot/actions/workflows/ci.yml)
 
@@ -137,7 +137,7 @@ SSE 事件顺序：`meta`（会话/消息 ID、模型名）→ 若干 `token`（
 ## 验证
 
 ```bash
-pytest                                    # 79 项测试（接口 + 标书规则 + 评测指标 + 限流/迁移，SQLite 与 PostgreSQL 双跑）
+pytest                                    # 80 项测试（接口 + 标书规则 + 评测指标 + 限流/迁移，SQLite 与 PostgreSQL 双跑）
 ruff check app tests scripts              # 静态检查
 python scripts/smoke_test.py --base-url http://127.0.0.1:8088   # 对运行中的服务跑真实链路
 python scripts/load_test.py --total 200 --concurrency 20        # 并发压测（输出 p50/p95/p99）

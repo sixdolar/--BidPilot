@@ -145,3 +145,21 @@ def test_aggregate_uses_macro_average() -> None:
     assert totals["disqualification_recall"] == 1.0
     assert totals["rule_recall"] == 0.5
     assert totals["compliance_accuracy"] == 1.0
+
+
+def test_aggregate_tolerates_cases_without_rules() -> None:
+    # `--no-rules` 时结果里没有 rules/compliance，宏平均不能 KeyError，也不能把 0 算进分母。
+    cases = [
+        {
+            "requirements": {"recall": 1.0, "precision": 1.0, "category_accuracy": 1.0, "disqualification_recall": 1.0},
+        },
+        {
+            "requirements": {"recall": 1.0, "precision": 1.0, "category_accuracy": 1.0, "disqualification_recall": 1.0},
+        },
+    ]
+
+    totals = aggregate(cases)
+
+    assert totals["rule_recall"] is None
+    assert totals["rule_precision"] is None
+    assert totals["compliance_accuracy"] is None

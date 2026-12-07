@@ -1,6 +1,6 @@
 # 标书抽取评测报告
 
-- 生成时间：2026-12-05 16:56:45 中国标准时间
+- 生成时间：2026-12-07 19:31:51 中国标准时间
 - 模型：`deepseek-chat`
 - 用例：6 个（成功 6 / 失败 0；失败按 0 分计入汇总）
 - 数据：`eval/cases/` 下 seed-* 为合成样例，real-* 为公开招标文件节选
@@ -10,8 +10,8 @@
 | 指标 | 数值 |
 | --- | --- |
 | 要求召回 | 96.2% |
-| 要求精确 | 58.3% |
-| 分类准确 | 89.7% |
+| 要求精确 | 59.7% |
+| 分类准确 | 89.5% |
 | 废标条款召回 | 100.0% |
 | 数值规则召回 | 100.0% |
 | 数值规则精确 | 95.8% |
@@ -21,25 +21,25 @@
 
 | 用例 | 要求(预测/标注) | 召回 | 精确 | 分类准确 | 废标召回 | 规则召回 | 合规判定 | 耗时 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 杭州国际旅行卫生保健中心 2026 年试剂耗材供货服务 | 74/13 | 100% | 18% | 100% | 100.0% | 100.0% | 100.0% | 22.0s |
-| 亳州市人民医院艾滋病防治项目第 1 包（货物类示范文本） | 61/10 | 90% | 23% | 67% | 100.0% | 100.0% | 100.0% | 18.8s |
-| 郑州市公安局中原分局物业服务项目 | 77/8 | 88% | 9% | 86% | 100.0% | 100.0% | 100.0% | 42.5s |
-| 政务云数据中台（二期） | 25/22 | 100% | 100% | 91% | 100.0% | 100.0% | 100.0% | 5.5s |
-| 某市人民医院信息系统运维服务 | 22/19 | 100% | 100% | 95% | 100.0% | 100.0% | 100.0% | 4.0s |
-| 某区教育局智慧校园设备采购 | 22/19 | 100% | 100% | 100% | 100.0% | 100.0% | 100.0% | 4.1s |
+| 杭州国际旅行卫生保健中心 2026 年试剂耗材供货服务 | 67/13 | 100% | 21% | 85% | 100.0% | 100.0% | 100.0% | 25.0s |
+| 亳州市人民医院艾滋病防治项目第 1 包（货物类示范文本） | 60/10 | 90% | 25% | 67% | 100.0% | 100.0% | 100.0% | 22.0s |
+| 郑州市公安局中原分局物业服务项目 | 66/8 | 88% | 12% | 100% | 100.0% | 100.0% | 100.0% | 24.0s |
+| 政务云数据中台（二期） | 25/22 | 100% | 100% | 91% | 100.0% | 100.0% | 100.0% | 8.1s |
+| 某市人民医院信息系统运维服务 | 22/19 | 100% | 100% | 95% | 100.0% | 100.0% | 100.0% | 6.0s |
+| 某区教育局智慧校园设备采购 | 22/19 | 100% | 100% | 100% | 100.0% | 100.0% | 100.0% | 5.6s |
 
 ## 漏抽与误抽
 
-- **杭州国际旅行卫生保健中心 2026 年试剂耗材供货服务 误抽**：未实质性响应作无效标（disqualification）、报价超预算或拒不修正无效（disqualification）、未按规定装订作无效标（disqualification）、未按要求盖章签署无效（disqualification）、必须提供材料未提供无效（disqualification）、份数不足或字迹不清无效（disqualification）、响应与事实不符或虚假材料无效（disqualification）、擅自改变要求或附加条件无效（disqualification）、关联供应商同时投标无效（disqualification）、异常低价不能证明合理性无效（disqualification）
+- **杭州国际旅行卫生保健中心 2026 年试剂耗材供货服务 误抽**：未实质性响应或未按格式装订盖章无效（disqualification）、报价文件无效情形（disqualification）、递交备选方案作无效标（disqualification）、异常低价不能证明合理性作无效投标（disqualification）、节能产品未提供认证证书投标无效（disqualification）、拒绝▲实质性条款投标无效（disqualification）、逾期或未密封投标文件不予接收（disqualification）、基本资格符合性承诺书及营业执照（qualification）、特定资格要求与政策资格要求（qualification）、报价分20分（scoring）
 - **亳州市人民医院艾滋病防治项目第 1 包（货物类示范文本） 漏抽**：试剂到货效期不低于 12 个月
-- **亳州市人民医院艾滋病防治项目第 1 包（货物类示范文本） 误抽**：★参数负偏离即投标无效（disqualification）、医疗器械注册证缺失即投标无效（disqualification）、含价格调整要求的报价无效（disqualification）、投标文件无法导入系统视为无效（disqualification）、未允许进口产品而投进口产品无效（disqualification）、联合体重复投标无效（disqualification）、异常低价不能证明合理性无效（disqualification）、符合性审查不通过即无效（disqualification）、资格审查不通过不进入评标（disqualification）、不同投标人机器码相同（disqualification）
+- **亳州市人民医院艾滋病防治项目第 1 包（货物类示范文本） 误抽**：★参数负偏离即投标无效（disqualification）、医疗器械注册证缺失即投标无效（disqualification）、报价含价格调整要求即无效（disqualification）、投标文件无法导入系统即无效（disqualification）、未允许进口产品而投进口即无效（disqualification）、联合体重复投标即无效（disqualification）、异常低价不能证明合理性即无效（disqualification）、资格审查未通过不进入评标（disqualification）、符合性审查须全部通过（disqualification）、不同投标人机器码相同（disqualification）
 - **郑州市公安局中原分局物业服务项目 漏抽**：满足政府采购法第二十二条规定
-- **郑州市公安局中原分局物业服务项目 误抽**：不具备资格及符合性要求即无效投标（disqualification）、多个投标方案或报价即无效（disqualification）、不符合国家强制标准即无效（disqualification）、投标文件含违法内容即无效（disqualification）、实质性响应条款未响应即无效（disqualification）、证书非原件扫描件或未盖CA章即无效（disqualification）、串通投标情形即无效（disqualification）、未按时解密视为投标无效（disqualification）、未提交资格承诺声明函即无效（disqualification）、不接受修正报价即无效（disqualification）
+- **郑州市公安局中原分局物业服务项目 误抽**：不具备资格及符合性要求即无效投标（disqualification）、多个投标方案或报价即无效（disqualification）、不符合国家强制标准即无效（disqualification）、投标文件含违法内容即无效（disqualification）、实质性条款未响应即无效（disqualification）、证书非原件扫描件或未盖CA章即无效（disqualification）、串通投标情形投标无效（disqualification）、未按时解密视为投标无效（disqualification）、未按时解密视为无效投标（disqualification）、资格承诺声明函未提供按无效处理（disqualification）
 
 ## 分类偏差
 
+- **杭州国际旅行卫生保健中心 2026 年试剂耗材供货服务**：不收取投标保证金（应为 format，实际 other）；不收取履约保证金（应为 format，实际 other）
 - **亳州市人民医院艾滋病防治项目第 1 包（货物类示范文本）**：满足政府采购法第二十二条规定（应为 qualification，实际 disqualification）；本项目不接受联合体投标（应为 qualification，实际 disqualification）；投标截止时间（应为 format，实际 disqualification）
-- **郑州市公安局中原分局物业服务项目**：投标有效期自开标之日起 90 日历天（应为 disqualification，实际 format）
 - **政务云数据中台（二期）**：质保期（应为 other，实际 qualification）；投标截止时间（应为 format，实际 disqualification）
 - **某市人民医院信息系统运维服务**：服务期（应为 other，实际 disqualification）
 

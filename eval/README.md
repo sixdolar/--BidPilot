@@ -47,6 +47,7 @@ eval/
 ```bash
 .venv\Scripts\python.exe scripts\eval_bid.py          # 全部用例
 .venv\Scripts\python.exe scripts\eval_bid.py --limit 1
+.venv\Scripts\python.exe scripts\eval_bid.py --cases eval\cases\real-002   # 只跑一个用例
 .venv\Scripts\python.exe scripts\eval_bid.py --no-rules
 ```
 

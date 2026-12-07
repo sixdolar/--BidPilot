@@ -38,7 +38,9 @@ TENDER_SUFFIXES = (".txt", ".md", ".pdf", ".docx")
 
 def load_cases(base: Path) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
-    for gold_path in sorted(base.glob("*/gold.json")):
+    # 允许直接指向单个用例目录（方便定位一条漏抽），也允许指向 cases 根目录。
+    paths = [base / "gold.json"] if (base / "gold.json").exists() else sorted(base.glob("*/gold.json"))
+    for gold_path in paths:
         folder = gold_path.parent
         tender = next(
             (folder / f"tender{suffix}" for suffix in TENDER_SUFFIXES if (folder / f"tender{suffix}").exists()), None
@@ -118,8 +120,8 @@ def render_markdown(settings: Any, results: list[dict[str, Any]], totals: dict[s
         f"| 要求精确 | {totals['requirement_precision']:.1%} |",
         f"| 分类准确 | {totals['requirement_category_accuracy']:.1%} |",
         f"| 废标条款召回 | {_pct(totals.get('disqualification_recall'))} |",
-        f"| 数值规则召回 | {totals['rule_recall']:.1%} |",
-        f"| 数值规则精确 | {totals['rule_precision']:.1%} |",
+        f"| 数值规则召回 | {_pct(totals.get('rule_recall'))} |",
+        f"| 数值规则精确 | {_pct(totals.get('rule_precision'))} |",
         f"| 合规判定准确 | {_pct(totals.get('compliance_accuracy'))} |",
         "",
         "## 分用例",

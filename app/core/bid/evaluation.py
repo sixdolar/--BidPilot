@@ -158,8 +158,13 @@ def aggregate(case_results: list[dict[str, Any]]) -> dict[str, Any]:
         if case["requirements"].get("disqualification_recall") is not None
     ]
     summary["disqualification_recall"] = round(sum(disq) / len(disq), 4) if disq else None
-    summary["rule_recall"] = round(sum(case["rules"]["recall"] for case in case_results) / len(case_results), 4)
-    summary["rule_precision"] = round(sum(case["rules"]["precision"] for case in case_results) / len(case_results), 4)
+    rule_cases = [case["rules"] for case in case_results if case.get("rules")]
+    summary["rule_recall"] = (
+        round(sum(item["recall"] for item in rule_cases) / len(rule_cases), 4) if rule_cases else None
+    )
+    summary["rule_precision"] = (
+        round(sum(item["precision"] for item in rule_cases) / len(rule_cases), 4) if rule_cases else None
+    )
     compliance = [case["compliance"]["accuracy"] for case in case_results if case.get("compliance")]
     summary["compliance_accuracy"] = round(sum(compliance) / len(compliance), 4) if compliance else None
     return summary
